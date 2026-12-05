@@ -49,8 +49,9 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p build
-          # CI 跑在 Xcode 16.x 时没有 Liquid Glass SDK；用编译标志走 material 回退。
-          # 本地用 Xcode 26+ 默认不传该标志，仍编译官方 glassEffect / glassProminent。
+          # CI 跑在 Xcode 16.x：无 Liquid Glass / Duo SDK。
+          # -D HG_NO_LIQUID_GLASS 同时裁掉 glass、ArrangementView、reservedRegions 等。
+          # 本地 Xcode 26+ 不传该标志，仍编完整能力。
           xcodebuild \
             -project "$PROJECT" \
             -scheme "$SCHEME" \

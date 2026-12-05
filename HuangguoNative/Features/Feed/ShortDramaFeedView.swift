@@ -792,14 +792,19 @@ private struct ShortDramaToolbarEdgeReader<Content: View>: View {
 	@ViewBuilder var content: (HorizontalEdge?) -> Content
 
 	var body: some View {
+		#if !HG_NO_LIQUID_GLASS
 		if #available(iOS 27.1, *) {
 			ShortDramaToolbarEdgeReaderInner(content: content)
 		} else {
 			content(nil)
 		}
+		#else
+		content(nil)
+		#endif
 	}
 }
 
+#if !HG_NO_LIQUID_GLASS
 @available(iOS 27.1, *)
 private struct ShortDramaToolbarEdgeReaderInner<Content: View>: View {
 	@Environment(\.toolbarVerticalEdge) private var toolbarVerticalEdge
@@ -809,6 +814,7 @@ private struct ShortDramaToolbarEdgeReaderInner<Content: View>: View {
 		content(toolbarVerticalEdge)
 	}
 }
+#endif
 
 // MARK: - Cell
 

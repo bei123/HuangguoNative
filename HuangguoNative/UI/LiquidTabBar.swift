@@ -1,7 +1,7 @@
 import SwiftUI
 
 /// 自定义控件上的官方 Liquid Glass（`glassEffect` / `GlassEffectContainer`）。
-/// CI（Xcode 16）通过 `-D HG_NO_LIQUID_GLASS` 走回退样式，本地新 Xcode 仍用 Liquid Glass。
+/// CI（Xcode 16）通过 `-D HG_NO_LIQUID_GLASS` 走回退（亦裁 Duo API），本地新 Xcode 仍用 Liquid Glass。
 /// 文档：https://developer.apple.com/documentation/swiftui/view/glasseffect(_:in:)
 enum HGGlass {
 	/// 首页快捷入口等：同容器内可互融

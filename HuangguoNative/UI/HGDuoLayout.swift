@@ -91,6 +91,7 @@ enum HGLayout {
 
 	/// 遮挡区下方需要的额外 top inset（iOS 27.1+ ReservedRegion）
 	static func occlusionTopInset(in proxy: GeometryProxy) -> CGFloat {
+		#if !HG_NO_LIQUID_GLASS
 		if #available(iOS 27.1, *) {
 			let barProbe = CGRect(x: 0, y: 0, width: proxy.size.width, height: 80)
 			let maxY = proxy.reservedRegions(kind: .occlusion)
@@ -99,36 +100,43 @@ enum HGLayout {
 				.max() ?? 0
 			return max(0, maxY)
 		}
+		#endif
 		return 0
 	}
 
 	/// 折缝水平中心（无则 nil）
 	static func divisionCenterX(in proxy: GeometryProxy) -> CGFloat? {
+		#if !HG_NO_LIQUID_GLASS
 		if #available(iOS 27.1, *) {
 			guard let fold = proxy.reservedRegions(kind: .division).first else { return nil }
 			return fold.frame.midX
 		}
+		#endif
 		return nil
 	}
 
 	/// 活跃折缝宽度（半折时避开中缝）
 	static func activeDivisionWidth(in proxy: GeometryProxy) -> CGFloat {
+		#if !HG_NO_LIQUID_GLASS
 		if #available(iOS 27.1, *) {
 			return proxy.reservedRegions(kind: .division)
 				.filter(\.isActive)
 				.map(\.frame.width)
 				.max() ?? 0
 		}
+		#endif
 		return 0
 	}
 
 	/// 含 inactive 的折缝宽（全开仍可据此偏好偶数列）
 	static func divisionWidthIncludingInactive(in proxy: GeometryProxy) -> CGFloat {
+		#if !HG_NO_LIQUID_GLASS
 		if #available(iOS 27.1, *) {
 			return proxy.reservedRegions(kind: .division, options: .includeInactive)
 				.map(\.frame.width)
 				.max() ?? 0
 		}
+		#endif
 		return 0
 	}
 
@@ -192,6 +200,7 @@ enum HGLayout {
 		in proxy: GeometryProxy,
 		toolbarVerticalEdge: HorizontalEdge? = nil
 	) -> FoldChromePlacement {
+		#if !HG_NO_LIQUID_GLASS
 		if #available(iOS 27.1, *) {
 			let folds = proxy.reservedRegions(kind: .division).filter(\.isActive)
 			guard let fold = folds.max(by: {
@@ -227,6 +236,7 @@ enum HGLayout {
 				return .bottom(paneHeight: max(bottom, 180))
 			}
 		}
+		#endif
 		return .overlay
 	}
 }
@@ -261,14 +271,18 @@ extension View {
 		modifier(HGPagePaddingModifier())
 	}
 
-	/// 主视觉延伸到竖栏下方（iOS 26+）
+	/// 主视觉延伸到竖栏下方（iOS 26+；CI 旧 SDK 跳过）
 	@ViewBuilder
 	func hgBackgroundExtension() -> some View {
+		#if !HG_NO_LIQUID_GLASS
 		if #available(iOS 26.0, *) {
 			self.backgroundExtensionEffect()
 		} else {
 			self
 		}
+		#else
+		self
+		#endif
 	}
 }
 
@@ -294,11 +308,15 @@ private struct HGPagePaddingModifier: ViewModifier {
 struct HGSheetPlacementModifier: ViewModifier {
 	@ViewBuilder
 	func body(content: Content) -> some View {
+		#if !HG_NO_LIQUID_GLASS
 		if #available(iOS 27.0, *) {
 			content.presentationPlacement(.automatic)
 		} else {
 			content
 		}
+		#else
+		content
+		#endif
 	}
 }
 

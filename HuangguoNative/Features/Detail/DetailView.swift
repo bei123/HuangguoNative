@@ -108,6 +108,7 @@ struct DetailView: View {
 			width: geo.size.width,
 			height: geo.size.height
 		)
+		#if !HG_NO_LIQUID_GLASS
 		if #available(iOS 27.1, *), wide {
 			ArrangementView {
 				playerChrome
@@ -117,7 +118,18 @@ struct DetailView: View {
 					.frame(maxWidth: .infinity, maxHeight: .infinity)
 			}
 			.arrangementViewStyle(.split)
-		} else if wide {
+		} else {
+			detailLayoutFallback(wide: wide, geo: geo)
+		}
+		#else
+		detailLayoutFallback(wide: wide, geo: geo)
+		#endif
+	}
+
+	/// CI / 旧 SDK：不用 ArrangementView，宽屏左右、窄屏上下
+	@ViewBuilder
+	private func detailLayoutFallback(wide: Bool, geo: GeometryProxy) -> some View {
+		if wide {
 			let fold = HGLayout.activeDivisionWidth(in: geo)
 			let usable = max(geo.size.width - fold, 1)
 			let playerW = min(usable * 0.52, 640)
