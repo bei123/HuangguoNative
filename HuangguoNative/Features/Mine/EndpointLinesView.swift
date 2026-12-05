@@ -155,12 +155,14 @@ struct EndpointLinesView: View {
 		guard !probing else { return }
 		probing = true
 		defer { probing = false }
-		_ = await EndpointRouter.shared.probeAll(selectBest: selectBest)
-		current = await EndpointRouter.shared.currentHostName()
-		lines = await EndpointRouter.shared.cachedLines()
 		if selectBest {
+			_ = await EndpointRouter.shared.probeAll(selectBest: true, unlockLine: true)
+			current = await EndpointRouter.shared.currentHostName()
+			lines = await EndpointRouter.shared.cachedLines()
 			flash("已切换到最快线路")
 		} else {
+			lines = await EndpointRouter.shared.measureAll()
+			current = await EndpointRouter.shared.currentHostName()
 			flash("测速完成")
 		}
 	}

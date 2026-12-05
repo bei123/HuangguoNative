@@ -89,10 +89,8 @@ private struct TopicFeatureCard: View {
 	var body: some View {
 		VStack(alignment: .leading, spacing: 0) {
 			ZStack(alignment: .bottomLeading) {
-				HGCoverImage(url: topic.cover, cornerRadius: 0)
-					.frame(maxWidth: .infinity)
-					.frame(height: 180)
-					.clipped()
+				HGCoverImage(url: topic.cover, cornerRadius: 0, contentMode: .fill)
+					.frame(maxWidth: .infinity, maxHeight: .infinity)
 
 				LinearGradient(
 					colors: [.clear, .black.opacity(0.72)],
@@ -119,6 +117,8 @@ private struct TopicFeatureCard: View {
 				}
 				.padding(14)
 			}
+			.aspectRatio(16.0 / 9.0, contentMode: .fit)
+			.frame(maxWidth: .infinity)
 			.clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
 
 			if !topic.intro.isEmpty {
@@ -138,8 +138,8 @@ private struct TopicListRow: View {
 
 	var body: some View {
 		HStack(alignment: .top, spacing: 14) {
-			HGCoverImage(url: topic.cover, cornerRadius: 12)
-				.frame(width: 128, height: 86)
+			HGCoverImage(url: topic.cover, cornerRadius: 12, contentMode: .fill)
+				.frame(width: 128, height: 72) // 16:9
 				.clipped()
 
 			VStack(alignment: .leading, spacing: 8) {

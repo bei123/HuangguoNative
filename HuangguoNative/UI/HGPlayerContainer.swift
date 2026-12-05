@@ -208,6 +208,9 @@ struct HGPlayerContainer: UIViewControllerRepresentable {
 		) {
 			capturePlayback()
 			onFullscreenChanged?(true)
+			// 横视频进全屏主动转横屏（对齐安卓 pageOrientation: landscape）
+			let preferLandscape = AppOrientation.isLandscapeContent(playerViewController.player)
+			AppOrientation.enterPlayerFullscreen(preferLandscape: preferLandscape)
 			let reinstall = { [weak self] in
 				self?.installInteraction(on: playerViewController)
 				if let presented = playerViewController.presentedViewController {
@@ -215,6 +218,10 @@ struct HGPlayerContainer: UIViewControllerRepresentable {
 				}
 				if let parent = playerViewController.view.superview {
 					self?.attachLongPress(to: parent)
+				}
+				// 旋转偶发略晚于过渡，再钉一次
+				if preferLandscape {
+					AppOrientation.enterPlayerFullscreen(preferLandscape: true)
 				}
 			}
 			coordinator.animate(alongsideTransition: { _ in reinstall() }, completion: { _ in reinstall() })
@@ -230,11 +237,14 @@ struct HGPlayerContainer: UIViewControllerRepresentable {
 				refreshHUD()
 				onHoldSpeedChanged?(false)
 			}
+			AppOrientation.exitPlayerFullscreen()
 			coordinator.animate(alongsideTransition: { [weak self] _ in
 				self?.installInteraction(on: playerViewController)
+				AppOrientation.exitPlayerFullscreen()
 			}, completion: { [weak self] _ in
 				self?.installInteraction(on: playerViewController)
 				self?.restorePlaybackIfNeeded()
+				AppOrientation.exitPlayerFullscreen()
 				// 延后清标记，避开退出全屏时 SwiftUI onDisappear 误伤
 				DispatchQueue.main.async {
 					self?.onFullscreenChanged?(false)

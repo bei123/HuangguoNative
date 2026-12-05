@@ -3,22 +3,25 @@ import SwiftUI
 /// HIG：用与最终布局相近的占位，避免全屏阻塞转圈
 enum HGSkeleton {
 	static let placeholderTitle = "短剧标题占位两行文字"
-	static let placeholderMeta = "9.0 · 12集"
+	static let placeholderMeta = "更新至12集"
 	static let placeholderBody = "正文占位文字用来撑开骨架行高"
 }
 
 struct SkeletonPosterCard: View {
 	var body: some View {
-		VStack(alignment: .leading, spacing: 8) {
+		VStack(alignment: .leading, spacing: 0) {
 			RoundedRectangle(cornerRadius: 10, style: .continuous)
 				.fill(HGTheme.surface)
-				.aspectRatio(1 / 1.35, contentMode: .fit)
+				.aspectRatio(3.0 / 4.0, contentMode: .fit)
 			Text(HGSkeleton.placeholderTitle)
 				.font(.subheadline.weight(.medium))
 				.lineLimit(2)
-				.frame(maxWidth: .infinity, alignment: .leading)
+				.frame(height: UIFont.preferredFont(forTextStyle: .subheadline).lineHeight * 2, alignment: .topLeading)
+				.frame(maxWidth: .infinity, alignment: .topLeading)
+				.padding(.top, 8)
 			Text(HGSkeleton.placeholderMeta)
 				.font(.caption)
+				.padding(.top, 3)
 		}
 		.redacted(reason: .placeholder)
 		.accessibilityHidden(true)

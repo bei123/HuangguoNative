@@ -23,6 +23,7 @@
 		5B742FABB80DB607C999EE00 /* TopicsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = CBA07FACC06155996E8B90A8 /* TopicsView.swift */; };
 		5E35C72FE6E4A31F9D6D8C31 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 5417BC6652ACDD9848361A86 /* Assets.xcassets */; };
 		663A0FA00B0EA5E8942B4FB9 /* AudioSession.swift in Sources */ = {isa = PBXBuildFile; fileRef = 02A8A2A36BFE8F5A1994826E /* AudioSession.swift */; };
+		A1B2C3D4E5F60718293A0002 /* AppOrientation.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60718293A0001 /* AppOrientation.swift */; };
 		7C1EAC78E4BC9163FEB1A06D /* PostDetailView.swift in Sources */ = {isa = PBXBuildFile; fileRef = BD461582434A8A6F79DAC31D /* PostDetailView.swift */; };
 		828BE99AC3F3D327BD3DCF02 /* VideoCardView.swift in Sources */ = {isa = PBXBuildFile; fileRef = AE96197F24FE04F6919294AB /* VideoCardView.swift */; };
 		868252E1873B90BA6CF955BD /* LiquidTabBar.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0F8892405941C637F0A7D2D6 /* LiquidTabBar.swift */; };
@@ -45,6 +46,7 @@
 		F6A7B8C9D0E1234567AB0002 /* ShortDramaFeedView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F6A7B8C9D0E1234567AB0001 /* ShortDramaFeedView.swift */; };
 		ECD098589633B0D674EAB4CA /* EdgeClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = E298F8366EBDC5A6F5EC6015 /* EdgeClient.swift */; };
 		E4F5A6B7C8D9012345AB0002 /* EndpointRouter.swift in Sources */ = {isa = PBXBuildFile; fileRef = E4F5A6B7C8D9012345AB0001 /* EndpointRouter.swift */; };
+		E4F5A6B7C8D9012345AB0004 /* PlayProgressStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = E4F5A6B7C8D9012345AB0003 /* PlayProgressStore.swift */; };
 		F8F964F3DCFE84D27D0751A1 /* DetailView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 17C0DF88BDB6EA8DCE324969 /* DetailView.swift */; };
 /* End PBXBuildFile section */
 
@@ -52,6 +54,7 @@
 		012E052B22F08C15F578A619 /* HuangguoNativeApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HuangguoNativeApp.swift; sourceTree = "<group>"; };
 		01835208C2EFB17983EAAEE4 /* AuthorView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AuthorView.swift; sourceTree = "<group>"; };
 		02A8A2A36BFE8F5A1994826E /* AudioSession.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AudioSession.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F60718293A0001 /* AppOrientation.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppOrientation.swift; sourceTree = "<group>"; };
 		0F8892405941C637F0A7D2D6 /* LiquidTabBar.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LiquidTabBar.swift; sourceTree = "<group>"; };
 		17C0DF88BDB6EA8DCE324969 /* DetailView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DetailView.swift; sourceTree = "<group>"; };
 		1868F0DFB98BD067001C61D0 /* MyListView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MyListView.swift; sourceTree = "<group>"; };
@@ -85,6 +88,7 @@
 		D89F6F7D887449C82865C3D0 /* ModelsExtra.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ModelsExtra.swift; sourceTree = "<group>"; };
 		E298F8366EBDC5A6F5EC6015 /* EdgeClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EdgeClient.swift; sourceTree = "<group>"; };
 		E4F5A6B7C8D9012345AB0001 /* EndpointRouter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EndpointRouter.swift; sourceTree = "<group>"; };
+		E4F5A6B7C8D9012345AB0003 /* PlayProgressStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlayProgressStore.swift; sourceTree = "<group>"; };
 		E5F6A7B8C9D0123456EF0001 /* EndpointLinesView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EndpointLinesView.swift; sourceTree = "<group>"; };
 		F144F7C3EFB5B68BBC38535A /* InfiniteScrollFooter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InfiniteScrollFooter.swift; sourceTree = "<group>"; };
 		A8F3E21C9D4B7A10E55C001 /* SkeletonViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SkeletonViews.swift; sourceTree = "<group>"; };
@@ -117,9 +121,11 @@
 				D65D6999A21DDED726416110 /* APIService+Extra.swift */,
 				4C22795906D1E3D75F9586A8 /* APIService.swift */,
 				02A8A2A36BFE8F5A1994826E /* AudioSession.swift */,
+				A1B2C3D4E5F60718293A0001 /* AppOrientation.swift */,
 				5B4213AD0B176AEE235F8BAD /* DxCrypto.swift */,
 				E298F8366EBDC5A6F5EC6015 /* EdgeClient.swift */,
 				E4F5A6B7C8D9012345AB0001 /* EndpointRouter.swift */,
+				E4F5A6B7C8D9012345AB0003 /* PlayProgressStore.swift */,
 				9123C816189AAE280337AA68 /* Models.swift */,
 				D89F6F7D887449C82865C3D0 /* ModelsExtra.swift */,
 				2A3F630A68E14A038B3287B2 /* SessionStore.swift */,
@@ -345,8 +351,8 @@
 			isa = PBXProject;
 			attributes = {
 				BuildIndependentTargetsInParallel = 1;
-				LastSwiftUpdateCheck = 1600;
-				LastUpgradeCheck = 1600;
+				LastSwiftUpdateCheck = 2700;
+				LastUpgradeCheck = 2700;
 			};
 			buildConfigurationList = F57280C82D3A38F8BF412A52 /* Build configuration list for PBXProject "HuangguoNative" */;
 			compatibilityVersion = "Xcode 15.0";
@@ -389,9 +395,11 @@
 				3ADDE51CA9CFBE617DC06A91 /* APIService+Extra.swift in Sources */,
 				2A0D54C7C1C849300B007B6C /* APIService.swift in Sources */,
 				663A0FA00B0EA5E8942B4FB9 /* AudioSession.swift in Sources */,
+				A1B2C3D4E5F60718293A0002 /* AppOrientation.swift in Sources */,
 				3368A6C9B7242BCD6DDAAA49 /* DxCrypto.swift in Sources */,
 				ECD098589633B0D674EAB4CA /* EdgeClient.swift in Sources */,
 				E4F5A6B7C8D9012345AB0002 /* EndpointRouter.swift in Sources */,
+				E4F5A6B7C8D9012345AB0004 /* PlayProgressStore.swift in Sources */,
 				BA0F66DFDA6E6937AC8B3E19 /* Models.swift in Sources */,
 				EA262766AEE851130DE29909 /* ModelsExtra.swift in Sources */,
 				21838FF27DB0BB76F0AFE866 /* SessionStore.swift in Sources */,
@@ -455,12 +463,16 @@
 				ALWAYS_SEARCH_USER_PATHS = NO;
 				CLANG_ENABLE_MODULES = YES;
 				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
 				COPY_PHASE_STRIP = NO;
+				DEAD_CODE_STRIPPING = YES;
 				DEBUG_INFORMATION_FORMAT = dwarf;
+				ENABLE_USER_SCRIPT_SANDBOXING = YES;
 				GCC_C_LANGUAGE_STANDARD = gnu17;
 				IPHONEOS_DEPLOYMENT_TARGET = 26.0;
 				ONLY_ACTIVE_ARCH = YES;
 				SDKROOT = iphoneos;
+				STRING_CATALOG_GENERATE_SYMBOLS = YES;
 				SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
 				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
 				SWIFT_VERSION = 5.0;
@@ -495,11 +507,15 @@
 				ALWAYS_SEARCH_USER_PATHS = NO;
 				CLANG_ENABLE_MODULES = YES;
 				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
 				COPY_PHASE_STRIP = NO;
+				DEAD_CODE_STRIPPING = YES;
 				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				ENABLE_USER_SCRIPT_SANDBOXING = YES;
 				GCC_C_LANGUAGE_STANDARD = gnu17;
 				IPHONEOS_DEPLOYMENT_TARGET = 26.0;
 				SDKROOT = iphoneos;
+				STRING_CATALOG_GENERATE_SYMBOLS = YES;
 				SWIFT_COMPILATION_MODE = wholemodule;
 				SWIFT_OPTIMIZATION_LEVEL = "-O";
 				SWIFT_VERSION = 5.0;

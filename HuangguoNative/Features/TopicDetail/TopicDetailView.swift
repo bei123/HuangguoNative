@@ -122,7 +122,7 @@ struct TopicDetailView: View {
 			} else {
 				ForEach(Array(videos.enumerated()), id: \.element.id) { index, item in
 					Button {
-						path.append(AppRoute.detail(item.id))
+						path.append(AppRoute.detail(item.id, preferEp: 0))
 					} label: {
 						VideoRowCard(item: item)
 							.padding(.horizontal, 16)

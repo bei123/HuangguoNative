@@ -48,7 +48,7 @@ struct AuthorView: View {
 
 					LazyVStack(spacing: 4) {
 						ForEach(videos) { item in
-							Button { path.append(AppRoute.detail(item.id)) } label: {
+							Button { path.append(AppRoute.detail(item.id, preferEp: 0)) } label: {
 								VideoRowCard(item: item).padding(.horizontal, 16)
 							}
 							.buttonStyle(.plain)

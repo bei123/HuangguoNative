@@ -3,25 +3,15 @@ import SwiftUI
 struct VideoPosterCard: View {
 	let item: VideoCard
 	/// 横向滚动等场景固定宽度；网格里传 `nil` 用父级宽度
-	var width: CGFloat? = 110
+	/// Android 默认封面 120×160（3:4）
+	var width: CGFloat? = 120
 
 	var body: some View {
-		VStack(alignment: .leading, spacing: 8) {
-			HGCoverImage(url: item.cover, cornerRadius: 10)
+		VStack(alignment: .leading, spacing: 0) {
+			coverWithOverlays(cornerRadius: 10)
 				.frame(maxWidth: .infinity)
-				.aspectRatio(1 / 1.35, contentMode: .fit)
-				.frame(width: width, height: width.map { $0 * 1.35 })
-				.overlay(alignment: .topLeading) {
-					if !item.badge.isEmpty {
-						Text(item.badge)
-							.font(.caption2.weight(.semibold))
-							.foregroundStyle(.black)
-							.padding(.horizontal, 6)
-							.padding(.vertical, 3)
-							.background(HGTheme.accent, in: Capsule())
-							.padding(6)
-					}
-				}
+				.aspectRatio(3.0 / 4.0, contentMode: .fit)
+				.frame(width: width, height: width.map { $0 * 4.0 / 3.0 })
 			Text(item.title)
 				.font(.subheadline.weight(.medium))
 				.foregroundStyle(HGTheme.textPrimary)
@@ -29,42 +19,96 @@ struct VideoPosterCard: View {
 				.multilineTextAlignment(.leading)
 				.frame(width: width, height: titleBlockHeight, alignment: .topLeading)
 				.frame(maxWidth: width == nil ? .infinity : nil, alignment: .topLeading)
-			Text(meta)
+				.padding(.top, 8)
+			// 固定一行副标题占位，避免「有的有集数、有的没有」把横滑卡片挤乱
+			Text(epSubtitle.isEmpty ? " " : epSubtitle)
 				.font(.caption)
 				.foregroundStyle(HGTheme.textSecondary)
 				.lineLimit(1)
-				.frame(width: width, alignment: .leading)
+				.frame(width: width, height: subBlockHeight, alignment: .leading)
 				.frame(maxWidth: width == nil ? .infinity : nil, alignment: .leading)
+				.opacity(epSubtitle.isEmpty ? 0 : 1)
+				.padding(.top, 3)
 		}
 		.frame(width: width, alignment: .topLeading)
 	}
 
-	/// 固定两行标题占位，避免长短名把同排封面挤乱
+	/// 对齐 Android：`N集全` / `更新至N集`
+	private var epSubtitle: String {
+		guard item.episodeCount > 0 else { return "" }
+		return item.isFinished ? "\(item.episodeCount)集全" : "更新至\(item.episodeCount)集"
+	}
+
 	private var titleBlockHeight: CGFloat {
 		UIFont.preferredFont(forTextStyle: .subheadline).lineHeight * 2
 	}
 
-	private var meta: String {
-		let score = item.score > 0 ? String(format: "%.1f", item.score) : "-"
-		return "\(score) · \(item.episodeCount)集"
+	private var subBlockHeight: CGFloat {
+		UIFont.preferredFont(forTextStyle: .caption1).lineHeight
+	}
+
+	@ViewBuilder
+	private func coverWithOverlays(cornerRadius: CGFloat) -> some View {
+		HGCoverImage(url: item.cover, cornerRadius: cornerRadius, contentMode: .fill)
+			.overlay(alignment: .topLeading) {
+				if !item.badge.isEmpty {
+					Text(item.badge)
+						.font(.caption2.weight(.semibold))
+						.foregroundStyle(.white)
+						.padding(.horizontal, 6)
+						.padding(.vertical, 2)
+						.background(Color(red: 196 / 255, green: 74 / 255, blue: 58 / 255).opacity(0.92), in: RoundedRectangle(cornerRadius: 4, style: .continuous))
+						.padding(6)
+				}
+			}
+			// 评分左下；安卓 card-score 在右下，这里按此前约定放左下
+			.overlay(alignment: .bottomLeading) {
+				if item.score > 0 {
+					Text(String(format: "%.1f", item.score))
+						.font(.caption.weight(.bold))
+						.foregroundStyle(Color(red: 232 / 255, green: 194 / 255, blue: 122 / 255))
+						.padding(.horizontal, 6)
+						.padding(.vertical, 2)
+						.background(Color.black.opacity(0.7), in: RoundedRectangle(cornerRadius: 4, style: .continuous))
+						.padding(6)
+				}
+			}
 	}
 }
 
 struct VideoRowCard: View {
 	let item: VideoCard
 
+	private var epSubtitle: String {
+		guard item.episodeCount > 0 else { return "" }
+		return item.isFinished ? "\(item.episodeCount)集全" : "更新至\(item.episodeCount)集"
+	}
+
 	var body: some View {
 		HStack(spacing: 12) {
-			HGCoverImage(url: item.cover, cornerRadius: 8)
+			HGCoverImage(url: item.cover, cornerRadius: 8, contentMode: .fill)
 				.frame(width: 84, height: 112)
+				.overlay(alignment: .bottomLeading) {
+					if item.score > 0 {
+						Text(String(format: "%.1f", item.score))
+							.font(.caption2.weight(.bold))
+							.foregroundStyle(Color(red: 232 / 255, green: 194 / 255, blue: 122 / 255))
+							.padding(.horizontal, 5)
+							.padding(.vertical, 2)
+							.background(Color.black.opacity(0.7), in: RoundedRectangle(cornerRadius: 4, style: .continuous))
+							.padding(5)
+					}
+				}
 			VStack(alignment: .leading, spacing: 6) {
 				Text(item.title)
 					.font(.body.weight(.semibold))
 					.foregroundStyle(HGTheme.textPrimary)
 					.lineLimit(2)
-				Text(meta)
-					.font(.caption)
-					.foregroundStyle(HGTheme.textSecondary)
+				if !epSubtitle.isEmpty {
+					Text(epSubtitle)
+						.font(.caption)
+						.foregroundStyle(HGTheme.textSecondary)
+				}
 				if !item.desc.isEmpty {
 					Text(item.desc)
 						.font(.caption)
@@ -76,11 +120,6 @@ struct VideoRowCard: View {
 		}
 		.padding(.vertical, 6)
 		.contentShape(Rectangle())
-	}
-
-	private var meta: String {
-		let score = item.score > 0 ? String(format: "%.1f", item.score) : "-"
-		return "评分 \(score) · \(item.episodeCount)集"
 	}
 }
 

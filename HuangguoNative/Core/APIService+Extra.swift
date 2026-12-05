@@ -380,16 +380,138 @@ extension APIService {
 	}
 
 	func fetchFeed(kind: String, page: Int) async throws -> PageResult<VideoCard> {
+		if kind == "following" {
+			return try await fetchFollowingVideos(page: page)
+		}
 		let path = kind == "today" ? "/api/feed/today?page=\(page)" : "/api/feed/recommend?page=\(page)"
 		let raw = try await edgeCall(.publicScope, "GET", path, body: "", auth: "")
 		guard let data = raw["data"] as? [String: Any] else { throw APIError.empty("feed") }
 		return parseCardPagePublic(data)
 	}
 
+	func fetchFollowingVideos(page: Int) async throws -> PageResult<VideoCard> {
+		let raw = try await userEdge("GET", "/api/videos/following?page=\(page)&size=20")
+		guard let data = raw["data"] as? [String: Any] else { throw APIError.empty("following") }
+		return parseCardPagePublic(data)
+	}
+
 	func fetchOriginal(page: Int) async throws -> PageResult<VideoCard> {
-		let raw = try await edgeCall(.publicScope, "GET", "/api/videos?is_original=1&page=\(page)&size=20", body: "", auth: "")
+		// 与 Android 一致：按上新排序，供首页「黄果原创」
+		let raw = try await edgeCall(.publicScope, "GET", "/api/videos?is_original=1&sort=new&page=\(page)&size=20", body: "", auth: "")
 		guard let data = raw["data"] as? [String: Any] else { throw APIError.empty("original") }
 		return parseCardPagePublic(data)
+	}
+
+	/// 图文吃瓜历史：user 档拉 HTML 明文再解析
+	func fetchPostHistoryHtml() async throws -> [PostHistoryItem] {
+		let t = token
+		if t.isEmpty { throw APIError.unauthorized }
+		let html = try await EdgeClient.shared.edgeRequest(
+			scope: "user",
+			method: "GET",
+			path: "/profile/history/chigua/",
+			bodyJson: "",
+			authToken: t
+		)
+		return Self.parseChiguaHistoryHTML(html)
+	}
+
+	nonisolated private static func parseChiguaHistoryHTML(_ html: String) -> [PostHistoryItem] {
+		var items: [PostHistoryItem] = []
+		let marker = "data-hist-id=\""
+		var from = html.startIndex
+		while from < html.endIndex {
+			guard let idx = html.range(of: marker, range: from..<html.endIndex)?.lowerBound else { break }
+			let idStart = html.index(idx, offsetBy: marker.count)
+			guard let idEnd = html[idStart...].firstIndex(of: "\"") else { break }
+			let histIdStr = String(html[idStart..<idEnd])
+			let histId = Int(histIdStr) ?? 0
+			let searchFrom = html.index(after: idEnd)
+			let nextIdx = html.range(of: marker, range: searchFrom..<html.endIndex)?.lowerBound
+			let chunkEnd = nextIdx ?? html.index(idEnd, offsetBy: min(2500, html.distance(from: idEnd, to: html.endIndex)), limitedBy: html.endIndex) ?? html.endIndex
+			let chunk = String(html[idx..<chunkEnd])
+
+			var postId = htmlAttr(chunk, "data-track-item-id")
+			if postId.isEmpty {
+				if let hi = chunk.range(of: "href=\"/archives/") {
+					let hs = hi.upperBound
+					if let he = chunk[hs...].firstIndex(of: "/") {
+						postId = String(chunk[hs..<he])
+					}
+				}
+			}
+			var title = htmlAttr(chunk, "data-track-item-name")
+			if title.isEmpty { title = htmlAttr(chunk, "alt") }
+			title = decodeHTMLEntities(title)
+			var cover = htmlAttr(chunk, "data-src")
+			if cover.isEmpty, let ds = chunk.range(of: "data-src=") {
+				let quoteIdx = ds.upperBound
+				if quoteIdx < chunk.endIndex {
+					let q = chunk[quoteIdx]
+					if q == "\"" || q == "'" {
+						let cs = chunk.index(after: quoteIdx)
+						if let ce = chunk[cs...].firstIndex(of: q) {
+							cover = String(chunk[cs..<ce])
+						}
+					}
+				}
+			}
+			if !cover.isEmpty {
+				cover = CoverCDN.resolve(cover)
+			}
+			var sub = "图文"
+			if let readIdx = chunk.range(of: "阅读") {
+				let start = chunk.index(readIdx.lowerBound, offsetBy: -12, limitedBy: chunk.startIndex) ?? chunk.startIndex
+				let end = chunk.index(readIdx.upperBound, offsetBy: 20, limitedBy: chunk.endIndex) ?? chunk.endIndex
+				let slice = String(chunk[start..<end])
+				var plain = ""
+				var i = slice.startIndex
+				var guardCount = 0
+				while i < slice.endIndex, guardCount < 80 {
+					if slice[i] == "<" {
+						if let gt = slice[i...].firstIndex(of: ">") {
+							i = slice.index(after: gt)
+						} else {
+							break
+						}
+					} else {
+						plain.append(slice[i])
+						i = slice.index(after: i)
+					}
+					guardCount += 1
+				}
+				plain = plain.replacingOccurrences(of: "\n", with: " ").trimmingCharacters(in: .whitespacesAndNewlines)
+				if !plain.isEmpty { sub = plain }
+			}
+			if histId > 0, !postId.isEmpty {
+				items.append(PostHistoryItem(
+					id: histId,
+					postId: postId,
+					title: title.isEmpty ? "帖子 \(postId)" : title,
+					cover: cover,
+					sub: sub
+				))
+			}
+			from = searchFrom
+		}
+		return items
+	}
+
+	nonisolated private static func htmlAttr(_ chunk: String, _ name: String) -> String {
+		let key = name + "=\""
+		guard let r = chunk.range(of: key) else { return "" }
+		let start = r.upperBound
+		guard let end = chunk[start...].firstIndex(of: "\"") else { return "" }
+		return String(chunk[start..<end])
+	}
+
+	nonisolated private static func decodeHTMLEntities(_ s: String) -> String {
+		s.replacingOccurrences(of: "&amp;", with: "&")
+			.replacingOccurrences(of: "&lt;", with: "<")
+			.replacingOccurrences(of: "&gt;", with: ">")
+			.replacingOccurrences(of: "&quot;", with: "\"")
+			.replacingOccurrences(of: "&#39;", with: "'")
+			.replacingOccurrences(of: "&nbsp;", with: " ")
 	}
 
 	func fetchSorts() async throws -> [SortItem] {
@@ -506,7 +628,8 @@ extension APIService {
 				title: APIJSON.string(d, "title"),
 				cover: absImg(APIJSON.string(d, "cover")),
 				lastEp: APIJSON.int(d, "last_ep"),
-				categoryName: APIJSON.string(d, "category_name"),
+				cateId: APIJSON.int(d, "cate_id"),
+				categoryName: APIJSON.string(d, "category_name", "cate_name"),
 				updatedAt: APIJSON.string(d, "updated_at")
 			)
 		}
@@ -577,10 +700,7 @@ extension APIService {
 	}
 
 	private func absImg(_ raw: String) -> String {
-		if raw.isEmpty { return "" }
-		if raw.hasPrefix("http://") || raw.hasPrefix("https://") { return raw }
-		if raw.hasPrefix("/") { return "https://pic.qnlycc.cn" + raw }
-		return "https://pic.qnlycc.cn/" + raw
+		CoverCDN.resolve(raw)
 	}
 
 	private func enc(_ s: String) -> String {

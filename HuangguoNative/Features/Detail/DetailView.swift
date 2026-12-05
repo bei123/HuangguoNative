@@ -4,6 +4,8 @@ import UIKit
 
 struct DetailView: View {
 	let videoId: String
+	/// 历史续看集数；0 表示首个可播集
+	var preferEp: Int = 0
 
 	@State private var detail: VideoDetail?
 	@State private var loading = true
@@ -21,11 +23,15 @@ struct DetailView: View {
 	@State private var collected = false
 	@State private var myScore = 0
 	@State private var showRate = false
+	@State private var pendingScore = 5
+	/// 0 简介 / 1 选集 / 2 评论（对齐安卓，默认选集）
+	@State private var bodyTab = 1
 	@State private var comments: [CommentItem] = []
 	@State private var commentText = ""
-	@State private var showComments = false
 	@State private var commentsPage = 1
 	@State private var commentsPages = 1
+	@State private var commentsTotal = 0
+	@State private var commentsLoading = false
 	@State private var commentsLoadingMore = false
 	@State private var related: [VideoCard] = []
 	@State private var toast = ""
@@ -39,37 +45,24 @@ struct DetailView: View {
 	@State private var loadedVideoId: String?
 	/// 换集 / 重入时丢弃过期的 play() 结果，避免旧任务把状态改乱
 	@State private var playGeneration = 0
+	/// 进度观察与节流保存（对齐 Android 约 4s）
+	@State private var progressObserver: Any?
+	@State private var endObserver: NSObjectProtocol?
+	@State private var progressSaveGate = ProgressSaveGate()
+	@Environment(\.scenePhase) private var scenePhase
 
 	var body: some View {
 		VStack(spacing: 0) {
 			playerChrome
-			ScrollView {
-				if let detail {
-					VStack(alignment: .leading, spacing: 0) {
-						infoBlock(detail)
-						Divider().background(HGTheme.glassStroke).padding(.horizontal, 16)
-						actionRow
-							.padding(.vertical, 12)
-						if showRate {
-							rateRow
-								.padding(.bottom, 8)
-						}
-						episodeBlock(detail)
-						if showComments {
-							commentsBlock
-						}
-						if !related.isEmpty {
-							SectionHeader(title: "相关推荐")
-							relatedStrip
-								.padding(.bottom, 8)
-						}
-					}
-					.padding(.bottom, 36)
-				} else if loading {
-					SkeletonDetailInfo()
-				} else if !errorText.isEmpty {
-					StateBox(text: errorText) { Task { await load(force: true) } }
-				}
+			if let detail {
+				headerStrip(detail)
+				bodyPanel(detail)
+			} else if loading {
+				ScrollView { SkeletonDetailInfo() }
+			} else if !errorText.isEmpty {
+				StateBox(text: errorText) { Task { await load(force: true) } }
+			} else {
+				Spacer(minLength: 0)
 			}
 		}
 		.background(HGTheme.bg.ignoresSafeArea())
@@ -87,7 +80,8 @@ struct DetailView: View {
 			}
 		}
 		.animation(.snappy, value: toast)
-		.navigationTitle(detail?.title.isEmpty == false ? (detail?.title ?? "播放") : "播放")
+		.animation(.snappy, value: bodyTab)
+		.navigationTitle("详情")
 		.navigationBarTitleDisplayMode(.inline)
 		.toolbarBackground(.ultraThinMaterial, for: .navigationBar)
 		.alert("需要登录", isPresented: $needLogin) {
@@ -96,9 +90,15 @@ struct DetailView: View {
 			Text("点赞、收藏和评分需要先登录。请到「我的」页登录后再试。")
 		}
 		.task(id: videoId) { await load(force: false) }
+		.onChange(of: scenePhase) { _, phase in
+			if phase != .active {
+				persistProgress(force: true)
+			}
+		}
 		.onDisappear {
 			// 系统全屏会拆掉内联播放器并触发 onDisappear：只暂停，绝不销毁，否则退出全屏进度归零
 			guard !fullscreenGate.isFullscreen else { return }
+			persistProgress(force: true)
 			player?.pause()
 			toastTask?.cancel()
 			speedBoosting = false
@@ -213,197 +213,275 @@ struct DetailView: View {
 		.background(Color.black)
 	}
 
-	// MARK: - Info
+	// MARK: - Header / Tabs（对齐安卓 header-strip + body-tabs）
 
-	private func infoBlock(_ d: VideoDetail) -> some View {
-		VStack(alignment: .leading, spacing: 14) {
+	private var commentTabLabel: String {
+		commentsTotal > 0 ? "评论 \(commentsTotal)" : "评论"
+	}
+
+	private func headerStrip(_ d: VideoDetail) -> some View {
+		VStack(alignment: .leading, spacing: 0) {
 			Text(d.title)
-				.font(.title2.weight(.bold))
+				.font(.headline.weight(.bold))
 				.foregroundStyle(HGTheme.textPrimary)
-				.fixedSize(horizontal: false, vertical: true)
+				.lineLimit(1)
 
 			HStack(spacing: 8) {
-				metaChip(String(format: "%.1f 分", d.score), icon: "star.fill", emphasize: d.score > 0)
-				metaChip(d.isFinished ? "已完结" : "连载中", icon: d.isFinished ? "checkmark.circle.fill" : "clock.fill", emphasize: false)
-				metaChip("\(d.episodeCount) 集", icon: "rectangle.stack.fill", emphasize: false)
-				metaChip(formatCount(d.hot), icon: "flame.fill", emphasize: false)
-				Spacer(minLength: 0)
+				headerAct(title: liked ? "已赞" : "点赞", on: liked) {
+					Task { await toggleLike() }
+				}
+				headerAct(title: collected ? "已藏" : "收藏", on: collected) {
+					Task { await toggleCollect() }
+				}
+				headerAct(
+					title: myScore > 0 ? "\(myScore)星" : "评分",
+					on: showRate || myScore > 0
+				) {
+					guard requireLogin() else { return }
+					withAnimation(.snappy) {
+						if !showRate {
+							pendingScore = myScore > 0 ? myScore : 5
+						}
+						showRate.toggle()
+					}
+				}
+			}
+			.padding(.top, 10)
+			.disabled(acting)
+			.opacity(acting ? 0.7 : 1)
+
+			if showRate {
+				ratePanel
+					.padding(.top, 10)
+					.transition(.opacity.combined(with: .move(edge: .top)))
 			}
 
-			if d.authorId > 0 || !d.authorName.isEmpty {
-				NavigationLink(value: AppRoute.author(d.authorId)) {
-					HStack(spacing: 10) {
-						ZStack {
-							Circle().fill(HGTheme.surface)
-							Image(systemName: "person.fill")
-								.font(.caption.weight(.semibold))
-								.foregroundStyle(HGTheme.accent)
-						}
-						.frame(width: 36, height: 36)
-						VStack(alignment: .leading, spacing: 2) {
-							Text(d.authorName.isEmpty ? "作者" : d.authorName)
-								.font(.subheadline.weight(.semibold))
-								.foregroundStyle(HGTheme.textPrimary)
-							Text("查看作者主页")
-								.font(.caption2)
-								.foregroundStyle(HGTheme.textMuted)
-						}
-						Spacer(minLength: 0)
-						Image(systemName: "chevron.right")
-							.font(.caption.weight(.semibold))
-							.foregroundStyle(HGTheme.textMuted)
+			HStack(spacing: 0) {
+				bodyTabButton(title: "简介", sub: nil, index: 0)
+				bodyTabButton(title: "选集", sub: "\(currentEp)", index: 1)
+				bodyTabButton(title: commentTabLabel, sub: nil, index: 2)
+			}
+			.padding(.top, 4)
+		}
+		.padding(.horizontal, 16)
+		.padding(.top, 12)
+		.background(HGTheme.bg)
+		.overlay(alignment: .bottom) {
+			Rectangle()
+				.fill(HGTheme.glassStroke)
+				.frame(height: 1)
+		}
+	}
+
+	private func headerAct(title: String, on: Bool, action: @escaping () -> Void) -> some View {
+		Button(action: action) {
+			Text(title)
+				.font(.caption.weight(.bold))
+				.foregroundStyle(on ? HGTheme.accent : HGTheme.textSecondary)
+				.frame(maxWidth: .infinity, minHeight: 40)
+				.background(
+					RoundedRectangle(cornerRadius: 10, style: .continuous)
+						.fill(on ? HGTheme.accent.opacity(0.14) : HGTheme.surface)
+				)
+				.overlay(
+					RoundedRectangle(cornerRadius: 10, style: .continuous)
+						.strokeBorder(on ? HGTheme.accent.opacity(0.85) : HGTheme.glassStroke, lineWidth: 1)
+				)
+				.contentShape(Rectangle())
+		}
+		.buttonStyle(.plain)
+		.accessibilityLabel(title)
+	}
+
+	private func bodyTabButton(title: String, sub: String?, index: Int) -> some View {
+		let on = bodyTab == index
+		return Button {
+			switchBodyTab(index)
+		} label: {
+			HStack(spacing: 6) {
+				Text(title)
+					.font(.subheadline.weight(.bold))
+					.foregroundStyle(on ? HGTheme.accent : HGTheme.textSecondary)
+				if let sub {
+					Text(sub)
+						.font(.caption)
+						.foregroundStyle(on ? HGTheme.accent : HGTheme.textMuted)
+				}
+			}
+			.frame(maxWidth: .infinity, minHeight: 40)
+			.overlay(alignment: .bottom) {
+				Rectangle()
+					.fill(on ? HGTheme.accent : Color.clear)
+					.frame(height: 2)
+			}
+			.contentShape(Rectangle())
+		}
+		.buttonStyle(.plain)
+		.accessibilityLabel(title)
+		.accessibilityAddTraits(on ? .isSelected : [])
+	}
+
+	private func switchBodyTab(_ tab: Int) {
+		guard bodyTab != tab else { return }
+		withAnimation(.snappy) { bodyTab = tab }
+		if tab == 2 {
+			Task { await loadComments() }
+		}
+	}
+
+	private var ratePanel: some View {
+		VStack(alignment: .leading, spacing: 12) {
+			Text("轻点选择评分")
+				.font(.caption)
+				.foregroundStyle(HGTheme.textMuted)
+			HStack {
+				ForEach(1...5, id: \.self) { s in
+					Button {
+						pendingScore = s
+					} label: {
+						Image(systemName: s <= pendingScore ? "star.fill" : "star")
+							.font(.title2)
+							.foregroundStyle(s <= pendingScore ? HGTheme.accent : HGTheme.textMuted)
+							.frame(maxWidth: .infinity, minHeight: 44)
+							.contentShape(Rectangle())
 					}
-					.padding(12)
-					.background(HGTheme.surface, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-					.contentShape(Rectangle())
+					.buttonStyle(.plain)
+					.accessibilityLabel("\(s) 星")
+				}
+			}
+			HStack {
+				Spacer(minLength: 0)
+				Button("取消") {
+					withAnimation(.snappy) { showRate = false }
+				}
+				.font(.subheadline)
+				.foregroundStyle(HGTheme.textMuted)
+				.padding(.trailing, 8)
+				Button {
+					Task { await rate(pendingScore) }
+				} label: {
+					Text("提交")
+						.font(.subheadline.weight(.bold))
+						.foregroundStyle(.black)
+						.padding(.horizontal, 18)
+						.frame(height: 34)
+						.background(HGTheme.accent, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
 				}
 				.buttonStyle(.plain)
-				.disabled(d.authorId <= 0)
-				.frame(minHeight: 44)
+				.disabled(acting)
 			}
+		}
+		.padding(14)
+		.background(
+			RoundedRectangle(cornerRadius: 12, style: .continuous)
+				.fill(HGTheme.surface)
+		)
+		.overlay(
+			RoundedRectangle(cornerRadius: 12, style: .continuous)
+				.strokeBorder(HGTheme.glassStroke, lineWidth: 1)
+		)
+	}
 
-			if !d.tags.isEmpty {
-				ScrollView(.horizontal, showsIndicators: false) {
-					HStack(spacing: 8) {
-						ForEach(Array(d.tags.prefix(8)), id: \.self) { tag in
-							Text(tag)
-								.font(.caption.weight(.medium))
-								.foregroundStyle(HGTheme.accent)
-								.padding(.horizontal, 10)
-								.padding(.vertical, 6)
-								.background(HGTheme.accent.opacity(0.14), in: Capsule())
-						}
+	@ViewBuilder
+	private func bodyPanel(_ d: VideoDetail) -> some View {
+		if bodyTab == 2 {
+			VStack(spacing: 0) {
+				ScrollView {
+					commentsList
+						.padding(.bottom, 12)
+				}
+				commentInputRow
+			}
+			.frame(maxWidth: .infinity, maxHeight: .infinity)
+		} else {
+			ScrollView {
+				Group {
+					if bodyTab == 0 {
+						introPanel(d)
+					} else {
+						episodeBlock(d)
 					}
 				}
+				.padding(.bottom, 32)
+			}
+			.frame(maxWidth: .infinity, maxHeight: .infinity)
+		}
+	}
+
+	// MARK: - Intro
+
+	private func introPanel(_ d: VideoDetail) -> some View {
+		VStack(alignment: .leading, spacing: 0) {
+			VStack(alignment: .leading, spacing: 6) {
+				Text("评分 \(d.score > 0 ? String(format: "%.1f", d.score) : "-") · \(d.isFinished ? "已完结" : "连载中") · \(d.episodeCount)集")
+					.font(.caption)
+					.foregroundStyle(HGTheme.textSecondary)
+				Text("热度 \(formatCount(d.hot)) · 点赞 \(formatCount(d.like)) · 收藏 \(formatCount(d.collect))")
+					.font(.caption)
+					.foregroundStyle(HGTheme.textSecondary)
+				if d.authorId > 0 || !d.authorName.isEmpty {
+					NavigationLink(value: AppRoute.author(d.authorId)) {
+						Text("作者 \(d.authorName.isEmpty ? "未知" : d.authorName) ›")
+							.font(.caption.weight(.semibold))
+							.foregroundStyle(HGTheme.accent)
+							.padding(.top, 2)
+					}
+					.buttonStyle(.plain)
+					.disabled(d.authorId <= 0)
+				}
+			}
+			.padding(.horizontal, 16)
+			.padding(.top, 12)
+
+			if !d.tags.isEmpty {
+				DetailTagWrap(tags: Array(d.tags.prefix(12)))
+					.padding(.horizontal, 16)
+					.padding(.top, 12)
 			}
 
 			if hevcURL != nil {
 				Toggle("优先 HEVC 线路", isOn: $useHEVC)
 					.tint(HGTheme.accent)
-					.font(.subheadline)
+					.font(.caption)
 					.foregroundStyle(HGTheme.textSecondary)
+					.padding(.horizontal, 16)
+					.padding(.top, 12)
 					.onChange(of: useHEVC) { _, _ in
 						Task { await replayCurrent() }
 					}
 			}
 
 			if !d.description.isEmpty {
-				VStack(alignment: .leading, spacing: 8) {
+				VStack(alignment: .leading, spacing: 6) {
 					Text(d.description)
-						.font(.body)
+						.font(.subheadline)
 						.foregroundStyle(HGTheme.textSecondary)
-						.lineSpacing(4)
-						.lineLimit(descExpanded ? nil : 3)
+						.lineSpacing(3)
+						.lineLimit(descExpanded ? nil : 6)
 						.fixedSize(horizontal: false, vertical: true)
-					Button(descExpanded ? "收起简介" : "展开简介") {
-						withAnimation(.snappy) { descExpanded.toggle() }
+					if d.description.count > 60 {
+						Button(descExpanded ? "收起" : "展开简介") {
+							withAnimation(.snappy) { descExpanded.toggle() }
+						}
+						.font(.caption.weight(.semibold))
+						.foregroundStyle(HGTheme.accent)
+						.frame(minHeight: 32, alignment: .leading)
 					}
-					.font(.caption.weight(.semibold))
-					.foregroundStyle(HGTheme.accent)
-					.frame(minHeight: 44, alignment: .leading)
-					.contentShape(Rectangle())
 				}
-			}
-		}
-		.padding(16)
-	}
-
-	private func metaChip(_ text: String, icon: String, emphasize: Bool) -> some View {
-		Label(text, systemImage: icon)
-			.font(.caption2.weight(.semibold))
-			.foregroundStyle(emphasize ? .black : HGTheme.textSecondary)
-			.padding(.horizontal, 8)
-			.padding(.vertical, 5)
-			.background(
-				Capsule().fill(emphasize ? HGTheme.accent : HGTheme.surface)
-			)
-			.symbolRenderingMode(.hierarchical)
-			.lineLimit(1)
-	}
-
-	// MARK: - Actions
-
-	private var actionRow: some View {
-		HStack(spacing: 0) {
-			actionItem(
-				title: liked ? "已赞" : "点赞",
-				system: liked ? "heart.fill" : "heart",
-				on: liked
-			) { Task { await toggleLike() } }
-			actionItem(
-				title: collected ? "已藏" : "收藏",
-				system: collected ? "star.fill" : "star",
-				on: collected
-			) { Task { await toggleCollect() } }
-			actionItem(
-				title: myScore > 0 ? "\(myScore)星" : "评分",
-				system: myScore > 0 ? "hand.thumbsup.fill" : "hand.thumbsup",
-				on: showRate || myScore > 0
-			) {
-				if requireLogin() { withAnimation(.snappy) { showRate.toggle() } }
-			}
-			actionItem(
-				title: "评论",
-				system: showComments ? "bubble.left.and.bubble.right.fill" : "bubble.left.and.bubble.right",
-				on: showComments
-			) {
-				withAnimation(.snappy) { showComments.toggle() }
-				if showComments && comments.isEmpty {
-					Task { await loadComments() }
-				}
-			}
-		}
-		.padding(.horizontal, 8)
-		.disabled(acting)
-		.opacity(acting ? 0.7 : 1)
-	}
-
-	private func actionItem(title: String, system: String, on: Bool, action: @escaping () -> Void) -> some View {
-		Button(action: action) {
-			VStack(spacing: 6) {
-				Image(systemName: system)
-					.font(.title3.weight(.semibold))
-					.foregroundStyle(on ? HGTheme.accent : HGTheme.textPrimary)
-					.symbolRenderingMode(.hierarchical)
-					.frame(height: 28)
-				Text(title)
-					.font(.caption2.weight(.semibold))
-					.foregroundStyle(on ? HGTheme.accent : HGTheme.textSecondary)
-			}
-			.frame(maxWidth: .infinity, minHeight: 56)
-			.contentShape(Rectangle())
-		}
-		.buttonStyle(.plain)
-		.accessibilityLabel(title)
-	}
-
-	private var rateRow: some View {
-		VStack(alignment: .leading, spacing: 8) {
-			Text("给这部剧打分")
-				.font(.caption.weight(.semibold))
-				.foregroundStyle(HGTheme.textMuted)
 				.padding(.horizontal, 16)
-			HStack(spacing: 8) {
-				ForEach(1...5, id: \.self) { s in
-					Button {
-						Task { await rate(s) }
-					} label: {
-						Text("\(s)")
-							.font(.subheadline.weight(.bold))
-							.foregroundStyle(myScore == s ? .black : HGTheme.textPrimary)
-							.frame(maxWidth: .infinity, minHeight: 44)
-							.background(
-								RoundedRectangle(cornerRadius: 10, style: .continuous)
-									.fill(myScore == s ? HGTheme.accent : HGTheme.surface)
-							)
-							.contentShape(Rectangle())
-					}
-					.buttonStyle(.plain)
-					.disabled(acting)
-					.accessibilityLabel("评分 \(s) 星")
-				}
+				.padding(.top, 12)
 			}
-			.padding(.horizontal, 16)
+
+			if !related.isEmpty {
+				VStack(alignment: .leading, spacing: 10) {
+					Text("相关推荐")
+						.font(.headline)
+						.foregroundStyle(HGTheme.textPrimary)
+						.padding(.horizontal, 16)
+					relatedStrip
+				}
+				.padding(.top, 16)
+			}
 		}
 	}
 
@@ -411,45 +489,52 @@ struct DetailView: View {
 
 	private func episodeBlock(_ d: VideoDetail) -> some View {
 		VStack(alignment: .leading, spacing: 12) {
-			HStack {
+			HStack(alignment: .bottom) {
 				Text("选集")
 					.font(.headline)
 					.foregroundStyle(HGTheme.textPrimary)
 				Spacer()
-				Text("正在播放第 \(currentEp) 集")
-					.font(.caption)
-					.foregroundStyle(HGTheme.textMuted)
+				Text("第 \(currentEp) 集")
+					.font(.subheadline.weight(.semibold))
+					.foregroundStyle(HGTheme.accent)
 			}
 			.padding(.horizontal, 16)
+			.padding(.top, 12)
 
 			LazyVGrid(
-				columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 5),
+				columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 6),
 				spacing: 8
 			) {
 				ForEach(d.episodes) { ep in
 					let selected = currentEp == ep.epNum
 					Button {
-						Task { await play(ep: ep.epNum, locked: ep.locked) }
-					} label: {
-						VStack(spacing: 2) {
-							Text("\(ep.epNum)")
-								.font(.subheadline.weight(.bold))
-							if selected {
-								Text("播放中")
-									.font(.caption2.weight(.semibold))
-							}
+						Task {
+							persistProgress(force: true)
+							await play(ep: ep.epNum, locked: ep.locked)
 						}
-						.foregroundStyle(ep.locked ? HGTheme.textMuted : (selected ? .black : HGTheme.textPrimary))
-						.frame(maxWidth: .infinity, minHeight: 48)
-						.background(
-							RoundedRectangle(cornerRadius: 10, style: .continuous)
-								.fill(
-									ep.locked
-										? HGTheme.surface.opacity(0.5)
-										: (selected ? HGTheme.accent : HGTheme.surface)
-								)
-						)
-						.contentShape(Rectangle())
+					} label: {
+						Text(ep.locked ? "锁\(ep.epNum)" : "\(ep.epNum)")
+							.font(ep.locked ? .caption2.weight(.semibold) : .subheadline.weight(selected ? .bold : .regular))
+							.foregroundStyle(
+								ep.locked
+									? HGTheme.textMuted
+									: (selected ? Color.black.opacity(0.85) : HGTheme.textPrimary)
+							)
+							.frame(maxWidth: .infinity)
+							.frame(height: 40)
+							.background(
+								RoundedRectangle(cornerRadius: 8, style: .continuous)
+									.fill(
+										ep.locked
+											? HGTheme.surface.opacity(0.55)
+											: (selected ? HGTheme.accent : HGTheme.surface)
+									)
+							)
+							.overlay(
+								RoundedRectangle(cornerRadius: 8, style: .continuous)
+									.strokeBorder(ep.locked ? HGTheme.glassStroke : Color.clear, lineWidth: 1)
+							)
+							.contentShape(Rectangle())
 					}
 					.buttonStyle(.plain)
 					.disabled(ep.locked)
@@ -457,56 +542,45 @@ struct DetailView: View {
 				}
 			}
 			.padding(.horizontal, 16)
-			.padding(.bottom, 8)
 		}
-		.padding(.top, 8)
 	}
 
 	// MARK: - Comments / Related
 
-	private var commentsBlock: some View {
-		VStack(alignment: .leading, spacing: 12) {
-			SectionHeader(title: "评论")
-			HStack(spacing: 10) {
-				TextField("说点什么…", text: $commentText)
-					.padding(12)
-					.background(HGTheme.surface, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-					.foregroundStyle(HGTheme.textPrimary)
-				Button {
-					Task { await sendComment() }
-				} label: {
-					Text("发送")
-						.font(.subheadline.weight(.semibold))
-						.frame(minWidth: 56, minHeight: 44)
-				}
-				.hgProminentButton()
-				.tint(HGTheme.accent)
-			}
-			.padding(.horizontal, 16)
+	private var commentsList: some View {
+		VStack(alignment: .leading, spacing: 0) {
+			Text("第 \(currentEp) 集评论")
+				.font(.caption)
+				.foregroundStyle(HGTheme.textMuted)
+				.padding(.horizontal, 16)
+				.padding(.top, 12)
+				.padding(.bottom, 4)
 
-			if comments.isEmpty {
-				Text("还没有评论，来抢沙发吧")
+			if commentsLoading && comments.isEmpty {
+				ProgressView()
+					.tint(HGTheme.accent)
+					.frame(maxWidth: .infinity)
+					.padding(.vertical, 28)
+			} else if comments.isEmpty {
+				Text("本集暂无评论")
 					.font(.subheadline)
 					.foregroundStyle(HGTheme.textMuted)
 					.frame(maxWidth: .infinity)
-					.padding(.vertical, 16)
+					.padding(.vertical, 28)
 			} else {
 				LazyVStack(alignment: .leading, spacing: 0) {
 					ForEach(Array(comments.enumerated()), id: \.element.id) { index, c in
 						VStack(alignment: .leading, spacing: 6) {
-							HStack {
-								Text(c.userName.isEmpty ? "用户" : c.userName)
-									.font(.caption.weight(.semibold))
-									.foregroundStyle(HGTheme.accent)
-								Spacer()
-								Text(c.createdAt)
-									.font(.caption2)
-									.foregroundStyle(HGTheme.textMuted)
-							}
+							Text(c.userName.isEmpty ? "用户" : c.userName)
+								.font(.caption.weight(.semibold))
+								.foregroundStyle(HGTheme.accent)
 							Text(c.text)
 								.font(.subheadline)
 								.foregroundStyle(HGTheme.textPrimary)
 								.fixedSize(horizontal: false, vertical: true)
+							Text(c.createdAt)
+								.font(.caption2)
+								.foregroundStyle(HGTheme.textMuted)
 						}
 						.padding(.horizontal, 16)
 						.padding(.vertical, 12)
@@ -515,7 +589,6 @@ struct DetailView: View {
 								Task { await loadMoreComments() }
 							}
 						}
-
 						if index < comments.count - 1 {
 							Divider().background(HGTheme.glassStroke).padding(.leading, 16)
 						}
@@ -525,26 +598,53 @@ struct DetailView: View {
 							.tint(HGTheme.accent)
 							.frame(maxWidth: .infinity)
 							.padding(.vertical, 12)
-					} else if commentsPage < commentsPages {
-						Button("加载更多评论") {
-							Task { await loadMoreComments() }
-						}
-						.font(.subheadline.weight(.semibold))
-						.foregroundStyle(HGTheme.accent)
-						.frame(maxWidth: .infinity)
-						.padding(.vertical, 12)
+					} else if commentsPage >= commentsPages, !comments.isEmpty {
+						Text("没有更多了")
+							.font(.caption)
+							.foregroundStyle(HGTheme.textMuted)
+							.frame(maxWidth: .infinity)
+							.padding(.vertical, 12)
 					}
 				}
 			}
 		}
-		.padding(.bottom, 8)
+	}
+
+	private var commentInputRow: some View {
+		HStack(spacing: 10) {
+			TextField("说点什么…", text: $commentText)
+				.padding(.horizontal, 12)
+				.padding(.vertical, 10)
+				.background(HGTheme.surface, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+				.foregroundStyle(HGTheme.textPrimary)
+			Button {
+				Task { await sendComment() }
+			} label: {
+				Text("发送")
+					.font(.subheadline.weight(.bold))
+					.foregroundStyle(.black)
+					.padding(.horizontal, 14)
+					.frame(height: 40)
+					.background(HGTheme.accent, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+			}
+			.buttonStyle(.plain)
+		}
+		.padding(.horizontal, 16)
+		.padding(.top, 8)
+		.padding(.bottom, 10)
+		.background(HGTheme.bg)
+		.overlay(alignment: .top) {
+			Rectangle()
+				.fill(HGTheme.glassStroke)
+				.frame(height: 1)
+		}
 	}
 
 	private var relatedStrip: some View {
 		ScrollView(.horizontal, showsIndicators: false) {
 			HStack(alignment: .top, spacing: 12) {
 				ForEach(related) { item in
-					NavigationLink(value: AppRoute.detail(item.id)) {
+					NavigationLink(value: AppRoute.detail(item.id, preferEp: 0)) {
 						VideoPosterCard(item: item, width: 110)
 					}
 					.buttonStyle(.plain)
@@ -554,6 +654,7 @@ struct DetailView: View {
 		}
 	}
 
+
 	// MARK: - Helpers / Data
 
 	private func formatCount(_ n: Int) -> String {
@@ -562,11 +663,19 @@ struct DetailView: View {
 		return "\(n)"
 	}
 
+	private func resolveStartEp(in d: VideoDetail) -> Int? {
+		if preferEp > 0,
+		   let hit = d.episodes.first(where: { $0.epNum == preferEp && !$0.locked }) {
+			return hit.epNum
+		}
+		return d.episodes.first(where: { !$0.locked })?.epNum
+	}
+
 	private func load(force: Bool) async {
 		// 全屏进出会让 .task 重入；已有详情则跳过重拉。若还没播起来，补一次自动播。
 		if !force, loadedVideoId == videoId, detail != nil {
-			if player == nil, !playLoading, let first = detail?.episodes.first(where: { !$0.locked }) {
-				await play(ep: first.epNum, locked: false)
+			if player == nil, !playLoading, let ep = detail.flatMap({ resolveStartEp(in: $0) }) {
+				await play(ep: ep, locked: false)
 			}
 			return
 		}
@@ -583,8 +692,8 @@ struct DetailView: View {
 
 			// 先自动播，不要被 visit / 评分 / 相关推荐拖住（否则会一直停在「准备播放…」）
 			if player == nil {
-				if let first = d.episodes.first(where: { !$0.locked }) {
-					await play(ep: first.epNum, locked: false)
+				if let ep = resolveStartEp(in: d) {
+					await play(ep: ep, locked: false)
 				} else if d.episodes.isEmpty {
 					playTip = "暂无分集"
 				} else {
@@ -635,6 +744,8 @@ struct DetailView: View {
 			await AudioSession.activatePlaybackAsync()
 			guard gen == playGeneration else { return }
 
+			let resumeAt = PlayProgressStore.load(videoId: videoId, ep: ep)
+
 			// 主线路失败时自动换备选（HEVC ↔ H.264）
 			var candidates: [URL] = []
 			if useHEVC, let h = hevcURL { candidates.append(h) }
@@ -646,11 +757,17 @@ struct DetailView: View {
 				guard gen == playGeneration else { return }
 				playTip = idx == 0 ? "缓冲中…" : "换线重试…"
 				let p = makeConfiguredPlayer(url: chosen)
+				detachProgressObservers()
 				player?.pause()
 				player = p
 				let ready = await waitForPlayerItemReady(p.currentItem, timeout: 18)
 				guard gen == playGeneration else { return }
 				if ready {
+					if resumeAt >= 5 {
+						await seekPlayer(p, to: resumeAt)
+						guard gen == playGeneration else { return }
+					}
+					attachProgressObservers(to: p, ep: ep)
 					p.play()
 					playTip = ""
 					started = true
@@ -662,6 +779,7 @@ struct DetailView: View {
 			if started {
 				await APIService.shared.syncHistory(videoId: videoId, ep: ep)
 			} else {
+				detachProgressObservers()
 				player = nil
 				playTip = "加载超时，点选集重试"
 			}
@@ -685,6 +803,66 @@ struct DetailView: View {
 		p.isMuted = false
 		p.volume = 1
 		return p
+	}
+
+	private func seekPlayer(_ player: AVPlayer, to seconds: Double) async {
+		let t = CMTime(seconds: seconds, preferredTimescale: 600)
+		guard t.isValid, !t.isIndefinite else { return }
+		await withCheckedContinuation { (cont: CheckedContinuation<Void, Never>) in
+			player.seek(to: t, toleranceBefore: .zero, toleranceAfter: .zero) { _ in
+				cont.resume()
+			}
+		}
+	}
+
+	private func detachProgressObservers() {
+		if let progressObserver {
+			player?.removeTimeObserver(progressObserver)
+			self.progressObserver = nil
+		}
+		if let endObserver {
+			NotificationCenter.default.removeObserver(endObserver)
+			self.endObserver = nil
+		}
+	}
+
+	private func attachProgressObservers(to player: AVPlayer, ep: Int) {
+		detachProgressObservers()
+		let vid = videoId
+		let gate = progressSaveGate
+		let interval = CMTime(seconds: 1, preferredTimescale: 600)
+		progressObserver = player.addPeriodicTimeObserver(forInterval: interval, queue: .main) { [weak player] time in
+			guard let player else { return }
+			let sec = time.seconds
+			guard sec.isFinite, sec >= 0 else { return }
+			guard gate.allow(force: false) else { return }
+			var duration: Double = 0
+			if let item = player.currentItem {
+				let d = item.duration.seconds
+				if d.isFinite, d > 0 { duration = d }
+			}
+			PlayProgressStore.save(videoId: vid, ep: ep, sec: sec, duration: duration)
+		}
+		endObserver = NotificationCenter.default.addObserver(
+			forName: .AVPlayerItemDidPlayToEndTime,
+			object: player.currentItem,
+			queue: .main
+		) { _ in
+			PlayProgressStore.clear(videoId: vid, ep: ep)
+		}
+	}
+
+	private func persistProgress(force: Bool) {
+		guard let player else { return }
+		let sec = player.currentTime().seconds
+		guard sec.isFinite, sec >= 0 else { return }
+		guard progressSaveGate.allow(force: force) else { return }
+		var duration: Double = 0
+		if let item = player.currentItem {
+			let d = item.duration.seconds
+			if d.isFinite, d > 0 { duration = d }
+		}
+		PlayProgressStore.save(videoId: videoId, ep: currentEp, sec: sec, duration: duration)
 	}
 
 	/// 等 HLS 真正 ready / failed，避免 create 后立刻 play 却一直卡住
@@ -803,11 +981,14 @@ struct DetailView: View {
 
 	@MainActor
 	private func loadComments() async {
+		commentsLoading = true
+		defer { commentsLoading = false }
 		do {
 			let r = try await APIService.shared.fetchComments(videoId: videoId, page: 1)
 			comments = r.items.uniquedPreservingOrder()
 			commentsPage = max(r.page, 1)
 			commentsPages = max(r.pages, 1)
+			commentsTotal = max(r.total, comments.count)
 			if commentsPages <= 1, r.items.count >= 20 {
 				commentsPages = 2
 			}
@@ -855,7 +1036,81 @@ struct DetailView: View {
 	}
 }
 
+/// 简介标签换行（对齐安卓 tags wrap）
+private struct DetailTagWrap: View {
+	let tags: [String]
+
+	var body: some View {
+		DetailTagWrapLayout(spacing: 6) {
+			ForEach(tags, id: \.self) { tag in
+				Text(tag)
+					.font(.caption2.weight(.medium))
+					.foregroundStyle(HGTheme.textSecondary)
+					.padding(.horizontal, 10)
+					.padding(.vertical, 5)
+					.background(HGTheme.surface, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+			}
+		}
+	}
+}
+
+private struct DetailTagWrapLayout: Layout {
+	var spacing: CGFloat = 6
+
+	func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+		let maxWidth = proposal.width ?? .infinity
+		var x: CGFloat = 0
+		var y: CGFloat = 0
+		var rowH: CGFloat = 0
+		var totalH: CGFloat = 0
+		for view in subviews {
+			let size = view.sizeThatFits(.unspecified)
+			if x > 0, x + size.width > maxWidth {
+				y += rowH + spacing
+				x = 0
+				rowH = 0
+			}
+			rowH = max(rowH, size.height)
+			x += size.width + spacing
+			totalH = y + rowH
+		}
+		return CGSize(width: maxWidth.isFinite ? maxWidth : x, height: totalH)
+	}
+
+	func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+		var x = bounds.minX
+		var y = bounds.minY
+		var rowH: CGFloat = 0
+		for view in subviews {
+			let size = view.sizeThatFits(.unspecified)
+			if x > bounds.minX, x + size.width > bounds.maxX {
+				y += rowH + spacing
+				x = bounds.minX
+				rowH = 0
+			}
+			view.place(at: CGPoint(x: x, y: y), proposal: ProposedViewSize(size))
+			rowH = max(rowH, size.height)
+			x += size.width + spacing
+		}
+	}
+}
+
 /// 全屏状态需要同步可读，不能只靠 @State 发布时机
 private final class FullscreenGate {
 	var isFullscreen = false
+}
+
+/// 进度写入节流（引用类型，便于 AVPlayer 回调里安全访问）
+private final class ProgressSaveGate {
+	private var lastAt: Date = .distantPast
+	private let gap: TimeInterval = 4
+
+	func allow(force: Bool) -> Bool {
+		let now = Date()
+		if !force, now.timeIntervalSince(lastAt) < gap {
+			return false
+		}
+		lastAt = now
+		return true
+	}
 }

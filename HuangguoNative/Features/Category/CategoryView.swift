@@ -37,7 +37,7 @@ struct CategoryView: View {
 						spacing: 14
 					) {
 						ForEach(items) { item in
-							Button { path.append(AppRoute.detail(item.id)) } label: {
+							Button { path.append(AppRoute.detail(item.id, preferEp: 0)) } label: {
 								VideoPosterCard(item: item, width: nil)
 									.frame(maxWidth: .infinity, alignment: .top)
 							}

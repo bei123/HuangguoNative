@@ -1,7 +1,8 @@
 import Foundation
 
 enum AppRoute: Hashable {
-	case detail(String)
+	/// preferEp：历史续看集数；0 表示从首个可播集开始
+	case detail(String, preferEp: Int)
 	case rank
 	case topics
 	case topicDetail(String) // slug

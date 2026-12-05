@@ -37,7 +37,7 @@ struct RankView: View {
 				} else {
 					LazyVStack(spacing: 10) {
 						ForEach(items) { item in
-							Button { path.append(AppRoute.detail(item.videoId)) } label: {
+							Button { path.append(AppRoute.detail(item.videoId, preferEp: 0)) } label: {
 								HStack(spacing: 12) {
 									Text("#\(item.rank)")
 										.font(.headline.weight(.bold))
@@ -105,7 +105,7 @@ struct LatestListView: View {
 			} else {
 				LazyVStack(spacing: 4) {
 					ForEach(items) { item in
-						Button { path.append(AppRoute.detail(item.id)) } label: {
+						Button { path.append(AppRoute.detail(item.id, preferEp: 0)) } label: {
 							VideoRowCard(item: item).padding(.horizontal, 16)
 						}
 						.buttonStyle(.plain)

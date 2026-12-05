@@ -17,7 +17,7 @@ struct RootTabView: View {
 				navStack($catePath) { CategoryView(path: $catePath) }
 			}
 			Tab("刷剧", systemImage: "play.square.stack", value: .shorts) {
-				navStack($shortsPath) { ShortDramaFeedView(path: $shortsPath) }
+				navStack($shortsPath) { ShortDramaFeedView(path: $shortsPath, isActive: tab == .shorts) }
 			}
 			Tab("搜索", systemImage: "magnifyingglass", value: .search) {
 				navStack($searchPath) { SearchView(path: $searchPath) }
@@ -39,8 +39,8 @@ struct RootTabView: View {
 			content()
 				.navigationDestination(for: AppRoute.self) { route in
 					switch route {
-					case .detail(let id):
-						DetailView(videoId: id)
+					case .detail(let id, let preferEp):
+						DetailView(videoId: id, preferEp: preferEp)
 					case .rank:
 						RankView(path: path)
 					case .topics:

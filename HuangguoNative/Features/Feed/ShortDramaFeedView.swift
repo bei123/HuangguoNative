@@ -5,14 +5,22 @@ import UIKit
 import CoreImage
 import CoreVideo
 
-/// 竖屏整页滑动刷短剧：推荐流默认第 1 集；点「看全集」后可在本页继续下滑连播后续集
+/// 竖屏整页滑动刷短剧：推荐流随机页+洗牌（对齐安卓 swipe）；点「看全集」后可在本页继续下滑连播后续集
 struct ShortDramaFeedView: View {
 	@Binding var path: NavigationPath
+	/// Tab 选中态；从其它入口 push 进来时默认 true
+	var isActive: Bool = true
 
 	@State private var items: [ShortDramaPage] = []
 	@State private var currentID: String?
+	/// 当前推荐流所在页（对齐安卓 page；loadMore 从 page+1 绕圈）
 	@State private var page = 1
 	@State private var pages = 1
+	/// 缓存总页数，供随机跳页（对齐 cachedFeedPages）
+	@State private var cachedFeedPages = 1
+	/// 本轮已见过的剧 id，加载更多时尽量不重复
+	@State private var seenVideoIds: Set<String> = []
+	@State private var feedLoadedAt: Date?
 	@State private var loading = true
 	@State private var loadingMore = false
 	@State private var expandingID: String?
@@ -24,6 +32,9 @@ struct ShortDramaFeedView: View {
 	@State private var swipeHintText = "上滑看下一条"
 	/// 长按倍速时锁住分页滑动，避免误切下一条
 	@State private var scrollLocked = false
+
+	/// 有内容且未过期：切回 Tab 不重洗牌（安卓 FEED_KEEP_TTL = 10min）
+	private let feedKeepTTL: TimeInterval = 10 * 60
 
 	var body: some View {
 		GeometryReader { geo in
@@ -61,8 +72,10 @@ struct ShortDramaFeedView: View {
 												Task { await expandFullSeries(from: item.id) }
 											}
 										},
-										onOpenDetail: { path.append(AppRoute.detail(item.videoId)) },
-										onRequestNext: { advanceToNext(from: item.id) }
+										onOpenDetail: { path.append(AppRoute.detail(item.videoId, preferEp: 0)) },
+										onRequestNext: { advanceToNext(from: item.id) },
+										onToggleLike: { Task { await toggleLike(pageID: item.id) } },
+										onToggleCollect: { Task { await toggleCollect(pageID: item.id) } }
 									)
 									// 相对滚动容器满高，Tab 栏高度变化时也不会矮一截露出下一条
 									.containerRelativeFrame([.horizontal, .vertical])
@@ -79,28 +92,32 @@ struct ShortDramaFeedView: View {
 						.scrollDisabled(scrollLocked)
 						.clipShape(Rectangle())
 
-						VStack(spacing: 8) {
-							if seriesVideoId != nil {
-								Text("连播中 · 点右侧「退出连播」可返回")
-									.font(.caption.weight(.semibold))
-									.foregroundStyle(.white)
-									.padding(.horizontal, 12)
-									.padding(.vertical, 7)
-									.background(.black.opacity(0.45), in: Capsule())
-									.allowsHitTesting(false)
+						// 长按倍速锁滑动时一并藏掉顶栏提示，画面更干净
+						if !scrollLocked {
+							VStack(spacing: 8) {
+								if seriesVideoId != nil {
+									Text("连播中 · 点右侧「退出连播」可返回")
+										.font(.caption.weight(.semibold))
+										.foregroundStyle(.white)
+										.padding(.horizontal, 12)
+										.padding(.vertical, 7)
+										.background(.black.opacity(0.45), in: Capsule())
+										.allowsHitTesting(false)
+								}
+								if showSwipeHint {
+									Text(swipeHintText)
+										.font(.caption.weight(.semibold))
+										.foregroundStyle(.white)
+										.padding(.horizontal, 12)
+										.padding(.vertical, 7)
+										.background(.black.opacity(0.45), in: Capsule())
+										.transition(.opacity.combined(with: .move(edge: .top)))
+										.allowsHitTesting(false)
+								}
 							}
-							if showSwipeHint {
-								Text(swipeHintText)
-									.font(.caption.weight(.semibold))
-									.foregroundStyle(.white)
-									.padding(.horizontal, 12)
-									.padding(.vertical, 7)
-									.background(.black.opacity(0.45), in: Capsule())
-									.transition(.opacity.combined(with: .move(edge: .top)))
-									.allowsHitTesting(false)
-							}
+							.padding(.top, 10)
+							.transition(.opacity)
 						}
-						.padding(.top, 10)
 					}
 				}
 			}
@@ -115,6 +132,15 @@ struct ShortDramaFeedView: View {
 				withAnimation(.easeOut(duration: 0.35)) { showSwipeHint = false }
 			}
 		}
+		.onChange(of: isActive) { _, active in
+			// 对齐安卓 onShow：推荐流过期则重新随机；连播中只续播
+			guard active else { return }
+			guard !items.isEmpty else { return }
+			guard seriesVideoId == nil else { return }
+			let fresh = feedLoadedAt.map { Date().timeIntervalSince($0) < feedKeepTTL } ?? false
+			if fresh { return }
+			Task { await load(reset: true) }
+		}
 		.onChange(of: currentID) { _, newID in
 			if showSwipeHint {
 				withAnimation(.easeOut(duration: 0.25)) { showSwipeHint = false }
@@ -126,7 +152,8 @@ struct ShortDramaFeedView: View {
 			}
 			prefetcher.maintain(centerIndex: idx, items: items)
 			Task { await ensureSeriesTail(around: newID) }
-			if idx >= items.count - 3 {
+			// 连播模式不拉推荐分页（对齐安卓 loadMore early-return）
+			if seriesVideoId == nil, idx >= items.count - 3 {
 				Task { await load(reset: false) }
 			}
 		}
@@ -171,7 +198,7 @@ struct ShortDramaFeedView: View {
 		guard let idx = items.firstIndex(where: { $0.id == pageID }) else { return }
 		let base = items[idx]
 		if base.episodeCount <= 1 {
-			path.append(AppRoute.detail(base.videoId))
+			path.append(AppRoute.detail(base.videoId, preferEp: 0))
 			return
 		}
 		expandingID = pageID
@@ -189,7 +216,7 @@ struct ShortDramaFeedView: View {
 			}
 			let forward = epNums.filter { $0 > base.ep }
 			guard !forward.isEmpty else {
-				path.append(AppRoute.detail(base.videoId))
+				path.append(AppRoute.detail(base.videoId, preferEp: 0))
 				return
 			}
 			var next = items
@@ -223,7 +250,7 @@ struct ShortDramaFeedView: View {
 				withAnimation(.easeOut(duration: 0.3)) { showSwipeHint = false }
 			}
 		} catch {
-			path.append(AppRoute.detail(base.videoId))
+			path.append(AppRoute.detail(base.videoId, preferEp: 0))
 		}
 	}
 
@@ -254,7 +281,9 @@ struct ShortDramaFeedView: View {
 				desc: cur.desc,
 				badge: cur.badge,
 				durationSec: 0,
-				locked: false
+				locked: false,
+				liked: cur.liked,
+				collected: cur.collected
 			)
 		}
 		var next = items
@@ -263,33 +292,87 @@ struct ShortDramaFeedView: View {
 		prefetcher.maintain(centerIndex: idx, items: items)
 	}
 
+	@MainActor
+	private func toggleLike(pageID: String) async {
+		guard SessionStore.shared.isLoggedIn else {
+			path.append(AppRoute.login)
+			return
+		}
+		guard let idx = items.firstIndex(where: { $0.id == pageID }) else { return }
+		let page = items[idx]
+		let next = !page.liked
+		items[idx].liked = next
+		do {
+			let ok = try await APIService.shared.likeVideo(id: page.videoId, ep: page.ep, on: next)
+			if let i = items.firstIndex(where: { $0.id == pageID }) {
+				items[i].liked = ok
+				// 同剧其它集同步点赞态
+				for j in items.indices where items[j].videoId == page.videoId {
+					items[j].liked = ok
+				}
+			}
+			UIImpactFeedbackGenerator(style: .light).impactOccurred()
+		} catch {
+			if let i = items.firstIndex(where: { $0.id == pageID }) {
+				items[i].liked = !next
+			}
+		}
+	}
+
+	@MainActor
+	private func toggleCollect(pageID: String) async {
+		guard SessionStore.shared.isLoggedIn else {
+			path.append(AppRoute.login)
+			return
+		}
+		guard let idx = items.firstIndex(where: { $0.id == pageID }) else { return }
+		let page = items[idx]
+		let next = !page.collected
+		items[idx].collected = next
+		do {
+			let ok = try await APIService.shared.collectVideo(id: page.videoId, ep: page.ep, on: next)
+			if let i = items.firstIndex(where: { $0.id == pageID }) {
+				items[i].collected = ok
+				for j in items.indices where items[j].videoId == page.videoId {
+					items[j].collected = ok
+				}
+			}
+			UIImpactFeedbackGenerator(style: .light).impactOccurred()
+		} catch {
+			if let i = items.firstIndex(where: { $0.id == pageID }) {
+				items[i].collected = !next
+			}
+		}
+	}
+
 	private func load(reset: Bool) async {
 		if reset {
 			loading = true
 			errorText = ""
-			page = 1
+			seenVideoIds = []
+			seriesVideoId = nil
 			prefetcher.evictAll(except: [])
 		} else {
-			guard !loadingMore, page <= pages else { return }
+			guard seriesVideoId == nil else { return }
+			guard !loadingMore else { return }
+			guard pages > 0 else { return }
 			loadingMore = true
 		}
 		do {
-			let r = try await APIService.shared.fetchFeed(kind: "recommend", page: page)
-			let mapped = r.items.uniquedPreservingOrder().map(ShortDramaPage.fromRecommend)
 			if reset {
-				items = mapped
+				let packed = try await fetchRandomFeed()
+				markSeen(packed.list)
+				items = packed.list
+				page = packed.start
+				feedLoadedAt = Date()
 				currentID = items.first?.id
 				if let idx = items.firstIndex(where: { $0.id == currentID }) {
 					prefetcher.maintain(centerIndex: idx, items: items)
 				}
+				revealSwipeHintAfterReload()
 			} else {
-				items.mergeUnique(mapped)
-				if let id = currentID, let idx = items.firstIndex(where: { $0.id == id }) {
-					prefetcher.maintain(centerIndex: idx, items: items)
-				}
+				try await loadMoreRecommend()
 			}
-			pages = max(r.pages, 1)
-			page = r.page + 1
 		} catch {
 			if items.isEmpty {
 				errorText = error.localizedDescription
@@ -297,6 +380,119 @@ struct ShortDramaFeedView: View {
 		}
 		loading = false
 		loadingMore = false
+	}
+
+	/// Fisher–Yates，避免每次同一顺序
+	private func shufflePages(_ list: [ShortDramaPage]) -> [ShortDramaPage] {
+		var arr = list
+		guard arr.count > 1 else { return arr }
+		for i in stride(from: arr.count - 1, through: 1, by: -1) {
+			let j = Int.random(in: 0...i)
+			arr.swapAt(i, j)
+		}
+		return arr
+	}
+
+	private func randomFeedPage(_ totalPages: Int) -> Int {
+		guard totalPages > 1 else { return 1 }
+		return 1 + Int.random(in: 0..<totalPages)
+	}
+
+	private func markSeen(_ list: [ShortDramaPage]) {
+		for p in list where !p.videoId.isEmpty {
+			seenVideoIds.insert(p.videoId)
+		}
+	}
+
+	private func filterUnseen(_ list: [ShortDramaPage]) -> [ShortDramaPage] {
+		list.filter { $0.videoId.isEmpty || !seenVideoIds.contains($0.videoId) }
+	}
+
+	private func packFeed(_ cards: [VideoCard], start: Int) -> (list: [ShortDramaPage], start: Int) {
+		let mapped = cards.uniquedPreservingOrder().map(ShortDramaPage.fromRecommend)
+		return (shufflePages(mapped), start)
+	}
+
+	/// 对齐安卓 fetchRandomFeed：冷启动探页拿 pages，再随机跳页；已有页数则只打一枪
+	private func fetchRandomFeed() async throws -> (list: [ShortDramaPage], start: Int) {
+		if cachedFeedPages <= 1 {
+			let probe = try await APIService.shared.fetchFeed(kind: "recommend", page: 1)
+			if probe.pages > 0 {
+				cachedFeedPages = probe.pages
+				pages = probe.pages
+			}
+			let start = randomFeedPage(cachedFeedPages)
+			if start == 1 {
+				return packFeed(probe.items, start: 1)
+			}
+			let res = try await APIService.shared.fetchFeed(kind: "recommend", page: start)
+			if res.pages > 0 {
+				cachedFeedPages = res.pages
+				pages = res.pages
+			}
+			if res.items.isEmpty {
+				return packFeed(probe.items, start: 1)
+			}
+			return packFeed(res.items, start: start)
+		}
+		let start = randomFeedPage(cachedFeedPages)
+		var res = try await APIService.shared.fetchFeed(kind: "recommend", page: start)
+		if res.pages > 0 {
+			cachedFeedPages = res.pages
+			pages = res.pages
+		}
+		if res.items.isEmpty && start != 1 {
+			res = try await APIService.shared.fetchFeed(kind: "recommend", page: 1)
+			if res.pages > 0 {
+				cachedFeedPages = res.pages
+				pages = res.pages
+			}
+			return packFeed(res.items, start: 1)
+		}
+		return packFeed(res.items, start: start)
+	}
+
+	/// 对齐安卓 loadMore：从当前页往后绕圈，洗牌未看过的条目
+	private func loadMoreRecommend() async throws {
+		let total = pages
+		guard total > 0 else { return }
+		var next = page + 1
+		if next > total { next = 1 }
+		var added = 0
+		var tries = 0
+		var merged = items
+		while added == 0 && tries < total {
+			tries += 1
+			let res = try await APIService.shared.fetchFeed(kind: "recommend", page: next)
+			pages = res.pages > 0 ? res.pages : total
+			cachedFeedPages = max(cachedFeedPages, pages)
+			let chunk = res.items.uniquedPreservingOrder().map(ShortDramaPage.fromRecommend)
+			let fresh = shufflePages(filterUnseen(chunk))
+			for p in fresh {
+				if !merged.contains(where: { $0.id == p.id }) {
+					merged.append(p)
+					added += 1
+				}
+			}
+			markSeen(fresh)
+			page = next
+			next += 1
+			if next > pages { next = 1 }
+		}
+		guard added > 0 else { return }
+		items = merged
+		if let id = currentID, let idx = items.firstIndex(where: { $0.id == id }) {
+			prefetcher.maintain(centerIndex: idx, items: items)
+		}
+	}
+
+	private func revealSwipeHintAfterReload() {
+		swipeHintText = "上滑看下一条"
+		withAnimation(.snappy) { showSwipeHint = true }
+		Task {
+			try? await Task.sleep(nanoseconds: 2_400_000_000)
+			withAnimation(.easeOut(duration: 0.35)) { showSwipeHint = false }
+		}
 	}
 }
 
@@ -316,9 +512,14 @@ struct ShortDramaPage: Identifiable, Hashable, Sendable {
 	var badge: String
 	var durationSec: Int
 	var locked: Bool
+	var liked: Bool
+	var collected: Bool
 
 	static func fromRecommend(_ card: VideoCard) -> ShortDramaPage {
-		ShortDramaPage(
+		let vid = Int(card.id) ?? -1
+		let liked = SessionStore.shared.user.likeVideoIds.contains(vid)
+		let collected = SessionStore.shared.user.favoriteVideoIds.contains(vid)
+		return ShortDramaPage(
 			videoId: card.id,
 			ep: 1,
 			title: card.title,
@@ -331,7 +532,9 @@ struct ShortDramaPage: Identifiable, Hashable, Sendable {
 			desc: card.desc,
 			badge: card.badge,
 			durationSec: card.durationSec,
-			locked: false
+			locked: false,
+			liked: liked,
+			collected: collected
 		)
 	}
 
@@ -355,7 +558,9 @@ struct ShortDramaPage: Identifiable, Hashable, Sendable {
 			desc: detail.description.isEmpty ? base.desc : detail.description,
 			badge: base.badge,
 			durationSec: detail.episodes.first(where: { $0.epNum == ep })?.durationSec ?? 0,
-			locked: locked
+			locked: locked,
+			liked: base.liked,
+			collected: base.collected
 		)
 	}
 }
@@ -518,6 +723,8 @@ private struct ShortDramaCell: View {
 	var onWatchAll: () -> Void
 	var onOpenDetail: () -> Void
 	var onRequestNext: () -> Bool
+	var onToggleLike: () -> Void
+	var onToggleCollect: () -> Void
 
 	@State private var player: AVPlayer?
 	@State private var paused = false
@@ -567,30 +774,33 @@ private struct ShortDramaCell: View {
 			}
 			.allowsHitTesting(false)
 
-			// 上下遮罩：保可读性，不挡中间点击
-			VStack(spacing: 0) {
-				LinearGradient(
-					colors: [.black.opacity(0.35), .clear],
-					startPoint: .top,
-					endPoint: .bottom
-				)
-				.frame(height: 100)
-				Spacer(minLength: 0)
-				LinearGradient(
-					colors: [.clear, .black.opacity(0.55), .black.opacity(0.82)],
-					startPoint: .top,
-					endPoint: .bottom
-				)
-				.frame(height: 280)
+			// 上下遮罩：倍速/拖进度时收起，避免挡画面
+			if !chromeHidden {
+				VStack(spacing: 0) {
+					LinearGradient(
+						colors: [.black.opacity(0.35), .clear],
+						startPoint: .top,
+						endPoint: .bottom
+					)
+					.frame(height: 100)
+					Spacer(minLength: 0)
+					LinearGradient(
+						colors: [.clear, .black.opacity(0.55), .black.opacity(0.82)],
+						startPoint: .top,
+						endPoint: .bottom
+					)
+					.frame(height: 280)
+				}
+				.transition(.opacity)
+				.allowsHitTesting(false)
 			}
-			.allowsHitTesting(false)
 
 			// 仅中间画面响应点击暂停 / 长按倍速（避开底部进度条与右侧按钮）
 			// 注意：不能在 pressing=true 时立刻 beginBoost，否则短按会走「加速→恢复→再 toggle」又停掉
 			Color.clear
 				.contentShape(Rectangle())
-				.padding(.trailing, 78)
-				.padding(.bottom, 58)
+				.padding(.trailing, chromeHidden ? 0 : 78)
+				.padding(.bottom, chromeHidden ? 0 : 58)
 				.onTapGesture { handleVideoTap() }
 				.onLongPressGesture(minimumDuration: 0.35, maximumDistance: 64, pressing: { pressing in
 					if pressing {
@@ -606,15 +816,15 @@ private struct ShortDramaCell: View {
 					}
 				}, perform: {})
 
-			// 加载 / 失败
-			if loadingPlay {
+			// 加载 / 失败（倍速中不打扰）
+			if loadingPlay, !boosting {
 				ProgressView()
 					.tint(HGTheme.accent)
 					.scaleEffect(1.15)
 					.padding(18)
 					.background(.black.opacity(0.4), in: Circle())
 					.allowsHitTesting(false)
-			} else if player == nil, !tip.isEmpty {
+			} else if player == nil, !tip.isEmpty, !boosting {
 				VStack(spacing: 10) {
 					Image(systemName: "exclamationmark.triangle.fill")
 						.font(.title2)
@@ -630,8 +840,8 @@ private struct ShortDramaCell: View {
 				.allowsHitTesting(false)
 			}
 
-			// 暂停（倍速中不显示）
-			if paused, player != nil, !boosting {
+			// 暂停（倍速 / 拖进度中不显示）
+			if paused, player != nil, !boosting, !scrubbing {
 				Image(systemName: "play.fill")
 					.font(.system(size: 40, weight: .bold))
 					.foregroundStyle(.white)
@@ -642,10 +852,10 @@ private struct ShortDramaCell: View {
 					.allowsHitTesting(false)
 			}
 
-			// 长按倍速提示
+			// 长按倍速提示：顶栏下方居中（对齐安卓 speed-badge）
 			if boosting {
 				VStack {
-					Text("\(String(format: "%.1f", holdSpeed))x 倍速中 · 松手恢复")
+					Text("\(String(format: "%.1f", holdSpeed))×")
 						.font(.subheadline.weight(.bold))
 						.foregroundStyle(.black)
 						.padding(.horizontal, 14)
@@ -659,97 +869,116 @@ private struct ShortDramaCell: View {
 				.allowsHitTesting(false)
 			}
 
-			// 右侧操作栏 + 底部信息（文案不抢手势，按钮可点）
-			HStack(alignment: .bottom, spacing: 12) {
-				VStack(alignment: .leading, spacing: 10) {
-					if !page.badge.isEmpty || page.isFinished {
-						HStack(spacing: 6) {
-							if !page.badge.isEmpty {
-								Text(page.badge)
-									.font(.caption2.weight(.bold))
-									.foregroundStyle(.black)
-									.padding(.horizontal, 8)
-									.padding(.vertical, 4)
-									.background(HGTheme.accent, in: Capsule())
-							}
-							if page.isFinished {
-								Text("全集")
-									.font(.caption2.weight(.bold))
-									.foregroundStyle(.white)
-									.padding(.horizontal, 8)
-									.padding(.vertical, 4)
-									.background(.white.opacity(0.18), in: Capsule())
+			// 标题 / 侧栏：倍速或拖进度时隐藏（对齐安卓 hud-info / hud-actions）
+			if !chromeHidden {
+				HStack(alignment: .bottom, spacing: 12) {
+					VStack(alignment: .leading, spacing: 10) {
+						if !page.badge.isEmpty || page.isFinished {
+							HStack(spacing: 6) {
+								if !page.badge.isEmpty {
+									Text(page.badge)
+										.font(.caption2.weight(.bold))
+										.foregroundStyle(.black)
+										.padding(.horizontal, 8)
+										.padding(.vertical, 4)
+										.background(HGTheme.accent, in: Capsule())
+								}
+								if page.isFinished {
+									Text("全集")
+										.font(.caption2.weight(.bold))
+										.foregroundStyle(.white)
+										.padding(.horizontal, 8)
+										.padding(.vertical, 4)
+										.background(.white.opacity(0.18), in: Capsule())
+								}
 							}
 						}
-					}
 
-					Text(page.title)
-						.font(.title3.weight(.bold))
-						.foregroundStyle(.white)
-						.lineLimit(2)
-						.shadow(color: .black.opacity(0.5), radius: 6, y: 2)
-
-					metaRow
-
-					if !page.desc.isEmpty {
-						Text(page.desc)
-							.font(.footnote)
-							.foregroundStyle(.white.opacity(0.78))
+						Text(page.title)
+							.font(.title3.weight(.bold))
+							.foregroundStyle(.white)
 							.lineLimit(2)
-					}
+							.shadow(color: .black.opacity(0.5), radius: 6, y: 2)
 
-					if !page.tags.isEmpty {
-						HStack(spacing: 6) {
-							ForEach(Array(page.tags.prefix(3)), id: \.self) { tag in
-								Text("#\(tag)")
-									.font(.caption2.weight(.semibold))
-									.foregroundStyle(.white.opacity(0.85))
-									.padding(.horizontal, 8)
-									.padding(.vertical, 4)
-									.background(.white.opacity(0.12), in: Capsule())
-									.lineLimit(1)
+						metaRow
+
+						if !page.desc.isEmpty {
+							Text(page.desc)
+								.font(.footnote)
+								.foregroundStyle(.white.opacity(0.78))
+								.lineLimit(2)
+						}
+
+						if !page.tags.isEmpty {
+							HStack(spacing: 6) {
+								ForEach(Array(page.tags.prefix(3)), id: \.self) { tag in
+									Text("#\(tag)")
+										.font(.caption2.weight(.semibold))
+										.foregroundStyle(.white.opacity(0.85))
+										.padding(.horizontal, 8)
+										.padding(.vertical, 4)
+										.background(.white.opacity(0.12), in: Capsule())
+										.lineLimit(1)
+								}
 							}
 						}
 					}
-				}
-				.frame(maxWidth: .infinity, alignment: .leading)
-				.allowsHitTesting(false)
+					.frame(maxWidth: .infinity, alignment: .leading)
+					.allowsHitTesting(false)
 
-				VStack(spacing: 18) {
-					sideAction(
-						system: seriesArmed
-							? "rectangle.stack.badge.minus"
-							: "rectangle.stack.badge.play.fill",
-						title: watchAllTitle,
-						action: onWatchAll
-					)
-					sideAction(
-						system: "bubble.left.and.bubble.right.fill",
-						title: "评论",
-						action: { showComments = true }
-					)
-					sideAction(
-						system: "gauge.with.dots.needle.67percent",
-						title: "\(String(format: "%.1f", holdSpeed))x",
-						action: cycleHoldSpeed
-					)
-				}
-				.padding(.bottom, 4)
-			}
-			.padding(.horizontal, 16)
-			.padding(.bottom, scrubbing ? 96 : 52)
-			.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
-
-			// 可拖动进度条 + 时间 / 预览（最上层）
-			VStack {
-				Spacer(minLength: 0)
-				progressScrubber
-					.padding(.horizontal, 16)
+					VStack(spacing: 18) {
+						sideAction(
+							system: page.liked ? "heart.fill" : "heart",
+							title: page.liked ? "已赞" : "点赞",
+							emphasized: page.liked,
+							action: onToggleLike
+						)
+						sideAction(
+							system: page.collected ? "star.fill" : "star",
+							title: page.collected ? "已藏" : "收藏",
+							emphasized: page.collected,
+							action: onToggleCollect
+						)
+						sideAction(
+							system: "bubble.left.and.bubble.right.fill",
+							title: "评论",
+							action: { showComments = true }
+						)
+						sideAction(
+							system: seriesArmed
+								? "rectangle.stack.badge.minus"
+								: "rectangle.stack.badge.play.fill",
+							title: watchAllTitle,
+							action: onWatchAll
+						)
+						sideAction(
+							system: "gauge.with.dots.needle.67percent",
+							title: "\(String(format: "%.1f", holdSpeed))x",
+							action: cycleHoldSpeed
+						)
+					}
 					.padding(.bottom, 4)
+				}
+				.padding(.horizontal, 16)
+				.padding(.bottom, 52)
+				.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
+				.transition(.opacity)
+			}
+
+			// 底进度：倍速时隐藏；拖动时保留预览（对齐安卓 prog-wrap）
+			if !boosting {
+				VStack {
+					Spacer(minLength: 0)
+					progressScrubber
+						.padding(.horizontal, 16)
+						.padding(.bottom, 4)
+				}
+				.transition(.opacity)
 			}
 		}
 		.animation(.snappy(duration: 0.22), value: paused)
 		.animation(.snappy(duration: 0.2), value: boosting)
+		.animation(.snappy(duration: 0.2), value: scrubbing)
 		.onChange(of: isActive) { _, active in
 			scheduleActive(active)
 		}
@@ -784,6 +1013,9 @@ private struct ShortDramaCell: View {
 		.accessibilityLabel("\(page.title) 第\(page.ep)集")
 		.accessibilityHint("长按画面可倍速播放")
 	}
+
+	/// 倍速 / 拖进度：藏标题与侧栏，对齐安卓
+	private var chromeHidden: Bool { boosting || scrubbing }
 
 	private var watchAllTitle: String {
 		if expanding { return "展开中" }
@@ -1055,18 +1287,23 @@ private struct ShortDramaCell: View {
 		videoOutput = nil
 	}
 
-	private func sideAction(system: String, title: String, action: @escaping () -> Void) -> some View {
+	private func sideAction(
+		system: String,
+		title: String,
+		emphasized: Bool = false,
+		action: @escaping () -> Void
+	) -> some View {
 		Button(action: action) {
 			VStack(spacing: 6) {
 				Image(systemName: system)
 					.font(.title2.weight(.semibold))
-					.foregroundStyle(.white)
+					.foregroundStyle(emphasized ? HGTheme.accent : .white)
 					.frame(width: 48, height: 48)
 					.background(.ultraThinMaterial.opacity(0.55), in: Circle())
 					.overlay(Circle().strokeBorder(.white.opacity(0.16), lineWidth: 0.5))
 				Text(title)
 					.font(.caption2.weight(.bold))
-					.foregroundStyle(.white.opacity(0.92))
+					.foregroundStyle(emphasized ? HGTheme.accent : .white.opacity(0.92))
 			}
 			.frame(width: 64)
 			.contentShape(Rectangle())

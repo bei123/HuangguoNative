@@ -34,8 +34,18 @@ struct HistoryItem: Identifiable, Sendable, Hashable {
 	var title: String
 	var cover: String
 	var lastEp: Int
+	var cateId: Int
 	var categoryName: String
 	var updatedAt: String
+}
+
+/// 图文历史（吃瓜）：来自 `/profile/history/chigua/` HTML
+struct PostHistoryItem: Identifiable, Sendable, Hashable {
+	let id: Int
+	var postId: String
+	var title: String
+	var cover: String
+	var sub: String
 }
 
 struct CollectItem: Identifiable, Sendable, Hashable {

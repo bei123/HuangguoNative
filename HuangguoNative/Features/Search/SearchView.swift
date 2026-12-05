@@ -172,7 +172,7 @@ struct SearchView: View {
 				LazyVStack(spacing: 4) {
 					SectionHeader(title: "「\(lastQuery)」的结果")
 					ForEach(items) { item in
-						Button { path.append(AppRoute.detail(item.id)) } label: {
+						Button { path.append(AppRoute.detail(item.id, preferEp: 0)) } label: {
 							VideoRowCard(item: item).padding(.horizontal, 16)
 						}
 						.buttonStyle(.plain)

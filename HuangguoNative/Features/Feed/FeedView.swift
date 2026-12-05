@@ -14,6 +14,7 @@ struct FeedView: View {
 			HStack(spacing: 8) {
 				chip("推荐", "recommend")
 				chip("今日", "today")
+				chip("关注", "following")
 				Spacer()
 			}
 			.padding(.horizontal, 16)
@@ -24,10 +25,12 @@ struct FeedView: View {
 					SkeletonRowList()
 				} else if !errorText.isEmpty && items.isEmpty {
 					StateBox(text: errorText) { Task { await load(reset: true) } }
+				} else if items.isEmpty {
+					StateBox(text: kind == "following" ? "暂无关注内容" : "暂无内容")
 				} else {
 					LazyVStack(spacing: 4) {
 						ForEach(items) { item in
-							Button { path.append(AppRoute.detail(item.id)) } label: {
+							Button { path.append(AppRoute.detail(item.id, preferEp: 0)) } label: {
 								VideoRowCard(item: item).padding(.horizontal, 16)
 							}
 							.buttonStyle(.plain)
@@ -47,6 +50,10 @@ struct FeedView: View {
 
 	private func chip(_ title: String, _ value: String) -> some View {
 		Button(title) {
+			if value == "following", !SessionStore.shared.isLoggedIn {
+				path.append(AppRoute.login)
+				return
+			}
 			kind = value
 			Task { await load(reset: true) }
 		}
@@ -59,6 +66,10 @@ struct FeedView: View {
 	}
 
 	private func load(reset: Bool) async {
+		if kind == "following", !SessionStore.shared.isLoggedIn {
+			path.append(AppRoute.login)
+			return
+		}
 		if !reset { guard !loading, page <= pages else { return } }
 		if reset { page = 1; items = []; errorText = "" }
 		loading = true
@@ -127,7 +138,7 @@ struct OriginalListView: View {
 			} else {
 				LazyVStack(spacing: 4) {
 					ForEach(items) { item in
-						Button { path.append(AppRoute.detail(item.id)) } label: {
+						Button { path.append(AppRoute.detail(item.id, preferEp: 0)) } label: {
 							VideoRowCard(item: item).padding(.horizontal, 16)
 						}
 						.buttonStyle(.plain)
@@ -176,7 +187,7 @@ struct SortListView: View {
 			} else {
 				LazyVStack(spacing: 4) {
 					ForEach(items) { item in
-						Button { path.append(AppRoute.detail(item.id)) } label: {
+						Button { path.append(AppRoute.detail(item.id, preferEp: 0)) } label: {
 							VideoRowCard(item: item).padding(.horizontal, 16)
 						}
 						.buttonStyle(.plain)

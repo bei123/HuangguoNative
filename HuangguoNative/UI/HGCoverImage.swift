@@ -9,6 +9,7 @@ struct HGCoverImage: View {
 
 	@State private var image: UIImage?
 	@State private var failed = false
+	@State private var loading = false
 
 	var body: some View {
 		ZStack {
@@ -32,30 +33,38 @@ struct HGCoverImage: View {
 	}
 
 	private func load() async {
-		image = nil
 		failed = false
+		guard !url.isEmpty else {
+			image = nil
+			failed = true
+			return
+		}
+		// 内存 / 磁盘命中立刻出图，避免占位闪烁
+		if let cached = ImageCache.shared.peek(url: url) {
+			image = cached
+			return
+		}
+		loading = true
+		defer { loading = false }
 		if let ui = await ImageCache.shared.loadDecrypted(url: url) {
 			image = ui
+			failed = false
 		} else {
-			failed = true
+			if image == nil { failed = true }
 		}
 	}
 }
 
 /// 图文详情用：按真实宽高比排布。
-/// - 横图 / 方图：铺满内容宽，限制最大高度，完整显示不裁切
-/// - 竖图：同样完整显示，但限制最大高度，避免一条图占满整屏
 struct HGAdaptiveCoverImage: View {
 	let url: String
 	var cornerRadius: CGFloat = 12
-	/// 竖图高度上限（不读 UIScreen.main，避免 iOS 26 弃用警告）
 	var portraitMaxHeight: CGFloat = 560
 	var landscapeMaxHeight: CGFloat = 280
 
 	@State private var image: UIImage?
 	@State private var failed = false
 
-	/// width / height
 	private var aspect: CGFloat {
 		guard let size = image?.size, size.height > 0 else { return 16.0 / 9.0 }
 		return size.width / size.height
@@ -94,8 +103,11 @@ struct HGAdaptiveCoverImage: View {
 	}
 
 	private func load() async {
-		image = nil
 		failed = false
+		if let cached = ImageCache.shared.peek(url: url) {
+			image = cached
+			return
+		}
 		if let ui = await ImageCache.shared.loadDecrypted(url: url) {
 			image = ui
 		} else {
@@ -110,34 +122,180 @@ enum ImageDecrypt {
 	}
 }
 
-final class ImageCache {
-	static let shared = ImageCache()
-	private let cache = NSCache<NSString, UIImage>()
+/// 线程安全内存箱（NSCache 本身线程安全；供同步 peek 使用）
+private final class CoverMemBox: @unchecked Sendable {
+	let cache = NSCache<NSString, UIImage>()
+	init() {
+		cache.countLimit = 256
+		cache.totalCostLimit = 64 * 1024 * 1024
+	}
+}
 
-	func image(for key: String) -> UIImage? {
-		cache.object(forKey: key as NSString)
+/// 封面缓存 / 限流：对齐 Android `common/crypto/image.uts`
+/// - 缓存键去掉 `?auth_key=`，避免同图反复下解密
+/// - 内存 + 磁盘；同时下载解密最多 3 路
+/// - 同 URL 合并 inflight（actor，无 NSLock）
+actor ImageCache {
+	static let shared = ImageCache()
+	private static let mem = CoverMemBox()
+
+	private var inflight: [String: Task<UIImage?, Never>] = [:]
+	private var active = 0
+	private var waiters: [CheckedContinuation<Void, Never>] = []
+	private let maxParallel = 3
+	private let session: URLSession
+
+	private init() {
+		let cfg = URLSessionConfiguration.default
+		cfg.timeoutIntervalForRequest = 8
+		cfg.timeoutIntervalForResource = 12
+		cfg.httpMaximumConnectionsPerHost = 4
+		cfg.requestCachePolicy = .reloadIgnoringLocalCacheData
+		session = URLSession(configuration: cfg)
 	}
 
-	func set(_ image: UIImage, for key: String) {
-		cache.setObject(image, forKey: key as NSString)
+	/// 同步读内存 / 磁盘，首帧立刻展示
+	nonisolated func peek(url: String) -> UIImage? {
+		let id = Self.cacheIdentity(url)
+		if let m = Self.mem.cache.object(forKey: id as NSString) { return m }
+		if let disk = Self.readDisk(id: id) {
+			Self.mem.cache.setObject(disk, forKey: id as NSString, cost: disk.hgApproxCost)
+			return disk
+		}
+		return nil
 	}
 
 	func loadDecrypted(url: String) async -> UIImage? {
-		guard !url.isEmpty, let u = URL(string: url) else { return nil }
-		if let cached = image(for: url) { return cached }
+		guard !url.isEmpty, URL(string: url) != nil else { return nil }
+		let id = Self.cacheIdentity(url)
+		if let m = Self.mem.cache.object(forKey: id as NSString) { return m }
+		if let disk = Self.readDisk(id: id) {
+			Self.mem.cache.setObject(disk, forKey: id as NSString, cost: disk.hgApproxCost)
+			return disk
+		}
+
+		if let existing = inflight[id] {
+			return await existing.value
+		}
+		let task = Task { await self.fetchDecryptStore(url: url, id: id) }
+		inflight[id] = task
+		let img = await task.value
+		inflight[id] = nil
+		return img
+	}
+
+	private func fetchDecryptStore(url: String, id: String) async -> UIImage? {
+		await acquireSlot()
+		defer { releaseSlot() }
+		if let m = Self.mem.cache.object(forKey: id as NSString) { return m }
+		if let disk = Self.readDisk(id: id) {
+			Self.mem.cache.setObject(disk, forKey: id as NSString, cost: disk.hgApproxCost)
+			return disk
+		}
+		// 逐主机尝试：qnlycc 常超时，优先 adjykj
+		for candidate in CoverCDN.candidates(for: url) {
+			if let img = await downloadAndDecrypt(url: candidate) {
+				Self.mem.cache.setObject(img, forKey: id as NSString, cost: img.hgApproxCost)
+				Self.writeDisk(id: id, image: img)
+				return img
+			}
+		}
+		return nil
+	}
+
+	private func downloadAndDecrypt(url: String) async -> UIImage? {
+		guard let u = URL(string: url) else { return nil }
+		// 单主机别拖太久，留给备用域名重试
+		var req = URLRequest(url: u, timeoutInterval: 8)
+		req.setValue(EndpointRouter.referer, forHTTPHeaderField: "Referer")
+		req.setValue("HuangguoNative/1.0", forHTTPHeaderField: "User-Agent")
+		req.setValue("*/*", forHTTPHeaderField: "Accept")
 		do {
-			var req = URLRequest(url: u, timeoutInterval: 25)
-			req.setValue(EndpointRouter.referer, forHTTPHeaderField: "Referer")
-			req.setValue("HuangguoNative/1.0", forHTTPHeaderField: "User-Agent")
-			let (data, resp) = try await URLSession.shared.data(for: req)
+			let (data, resp) = try await session.data(for: req)
 			let code = (resp as? HTTPURLResponse)?.statusCode ?? 0
-			guard (200..<300).contains(code) else { return nil }
-			let plain = try ImageDecrypt.decrypt(data)
-			guard let ui = UIImage(data: plain) else { return nil }
-			set(ui, for: url)
-			return ui
+			guard (200..<300).contains(code), data.count >= 16 else { return nil }
+			let plain = try await Task.detached(priority: .utility) {
+				try ImageDecrypt.decrypt(data)
+			}.value
+			return UIImage(data: plain)
 		} catch {
 			return nil
 		}
+	}
+
+	private func acquireSlot() async {
+		if active < maxParallel {
+			active += 1
+			return
+		}
+		await withCheckedContinuation { (cont: CheckedContinuation<Void, Never>) in
+			waiters.append(cont)
+		}
+	}
+
+	private func releaseSlot() {
+		if !waiters.isEmpty {
+			let next = waiters.removeFirst()
+			next.resume()
+			return
+		}
+		active = max(0, active - 1)
+	}
+
+	/// CDN 常带 ?auth_key= 时效签名；键去掉 query
+	nonisolated static func cacheIdentity(_ url: String) -> String {
+		if let q = url.firstIndex(of: "?") {
+			return String(url[..<q])
+		}
+		return url
+	}
+
+	nonisolated private static func coverDir() -> URL {
+		let base = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first
+			?? URL(fileURLWithPath: NSTemporaryDirectory())
+		return base.appendingPathComponent("hg_covers", isDirectory: true)
+	}
+
+	nonisolated private static func fileKey(for id: String) -> String {
+		var h: UInt64 = 5381
+		for b in id.utf8 {
+			h = ((h << 5) &+ h) &+ UInt64(b)
+		}
+		return String(h, radix: 16)
+	}
+
+	nonisolated private static func readDisk(id: String) -> UIImage? {
+		let dir = coverDir()
+		let key = fileKey(for: id)
+		for ext in ["jpg", "webp", "png", "gif"] {
+			let path = dir.appendingPathComponent("hg_\(key).\(ext)")
+			if let data = try? Data(contentsOf: path), let ui = UIImage(data: data) {
+				return ui
+			}
+		}
+		return nil
+	}
+
+	nonisolated private static func writeDisk(id: String, image: UIImage) {
+		let dir = coverDir()
+		try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+		let key = fileKey(for: id)
+		if let data = image.jpegData(compressionQuality: 0.92) {
+			let path = dir.appendingPathComponent("hg_\(key).jpg")
+			try? data.write(to: path, options: .atomic)
+			return
+		}
+		if let data = image.pngData() {
+			let path = dir.appendingPathComponent("hg_\(key).png")
+			try? data.write(to: path, options: .atomic)
+		}
+	}
+}
+
+private extension UIImage {
+	var hgApproxCost: Int {
+		let w = Int(size.width * scale)
+		let h = Int(size.height * scale)
+		return max(w * h * 4, 1)
 	}
 }

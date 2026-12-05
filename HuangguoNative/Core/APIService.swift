@@ -10,7 +10,8 @@ enum EdgeScope: String {
 actor APIService {
 	static let shared = APIService()
 
-	private let picCDN = "https://pic.qnlycc.cn"
+	/// `pic.qnlycc.cn` 国内常超时；与站点 webp.hosts 对齐优先 adjykj
+	private let picCDN = CoverCDN.baseURL
 	/// 分类探测较慢，缓存后避免每次进发现页都全量探测
 	private var cachedVideoCategories: [CategoryItem]?
 
@@ -356,10 +357,7 @@ actor APIService {
 	}
 
 	private func absoluteImage(_ raw: String) -> String {
-		if raw.isEmpty { return "" }
-		if raw.hasPrefix("http://") || raw.hasPrefix("https://") { return raw }
-		if raw.hasPrefix("/") { return picCDN + raw }
-		return picCDN + "/" + raw
+		CoverCDN.resolve(raw)
 	}
 
 	private func stringArray(_ any: Any?) -> [String] {
