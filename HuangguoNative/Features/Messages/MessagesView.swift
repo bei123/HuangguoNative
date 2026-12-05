@@ -68,9 +68,13 @@ struct MessagesView: View {
 		.navigationBarTitleDisplayMode(.inline)
 		.toolbar {
 			ToolbarItem(placement: .topBarTrailing) {
-				Button("全部已读") { confirmReadAll = true }
-					.foregroundStyle(HGTheme.accent)
-					.disabled(items.isEmpty)
+				Button {
+					confirmReadAll = true
+				} label: {
+					Label("全部已读", systemImage: "checkmark.circle")
+				}
+				.foregroundStyle(HGTheme.accent)
+				.disabled(items.isEmpty)
 			}
 		}
 		.alert("全部标为已读？", isPresented: $confirmReadAll) {

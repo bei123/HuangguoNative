@@ -2,35 +2,43 @@ import SwiftUI
 
 struct VideoPosterCard: View {
 	let item: VideoCard
-	/// 横向滚动等场景固定宽度；网格里传 `nil` 用父级宽度
-	/// Android 默认封面 120×160（3:4）
-	var width: CGFloat? = 120
+	/// 显式固定宽；不传且 `flexible == false` 时用 size-class 横滑宽（compact 120 / regular 140）
+	var width: CGFloat? = nil
+	/// 网格：占满列宽
+	var flexible: Bool = false
+	@Environment(\.hgPosterStripWidth) private var stripWidth
+
+	private var resolvedWidth: CGFloat? {
+		if flexible { return nil }
+		return width ?? stripWidth
+	}
 
 	var body: some View {
-		VStack(alignment: .leading, spacing: 0) {
+		let w = resolvedWidth
+		return VStack(alignment: .leading, spacing: 0) {
 			coverWithOverlays(cornerRadius: 10)
 				.frame(maxWidth: .infinity)
 				.aspectRatio(3.0 / 4.0, contentMode: .fit)
-				.frame(width: width, height: width.map { $0 * 4.0 / 3.0 })
+				.frame(width: w, height: w.map { $0 * 4.0 / 3.0 })
 			Text(item.title)
 				.font(.subheadline.weight(.medium))
 				.foregroundStyle(HGTheme.textPrimary)
 				.lineLimit(2)
 				.multilineTextAlignment(.leading)
-				.frame(width: width, height: titleBlockHeight, alignment: .topLeading)
-				.frame(maxWidth: width == nil ? .infinity : nil, alignment: .topLeading)
+				.frame(width: w, height: titleBlockHeight, alignment: .topLeading)
+				.frame(maxWidth: w == nil ? .infinity : nil, alignment: .topLeading)
 				.padding(.top, 8)
 			// 固定一行副标题占位，避免「有的有集数、有的没有」把横滑卡片挤乱
 			Text(epSubtitle.isEmpty ? " " : epSubtitle)
 				.font(.caption)
 				.foregroundStyle(HGTheme.textSecondary)
 				.lineLimit(1)
-				.frame(width: width, height: subBlockHeight, alignment: .leading)
-				.frame(maxWidth: width == nil ? .infinity : nil, alignment: .leading)
+				.frame(width: w, height: subBlockHeight, alignment: .leading)
+				.frame(maxWidth: w == nil ? .infinity : nil, alignment: .leading)
 				.opacity(epSubtitle.isEmpty ? 0 : 1)
 				.padding(.top, 3)
 		}
-		.frame(width: width, alignment: .topLeading)
+		.frame(width: w, alignment: .topLeading)
 	}
 
 	/// 对齐 Android：`N集全` / `更新至N集`
@@ -127,6 +135,7 @@ struct SectionHeader: View {
 	let title: String
 	var actionTitle: String? = nil
 	var action: (() -> Void)? = nil
+	@Environment(\.hgPageInset) private var pageInset
 
 	var body: some View {
 		HStack {
@@ -144,7 +153,7 @@ struct SectionHeader: View {
 					.accessibilityLabel(actionTitle)
 			}
 		}
-		.padding(.horizontal, 16)
+		.padding(.horizontal, pageInset)
 		.padding(.top, 18)
 		.padding(.bottom, 10)
 	}

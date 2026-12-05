@@ -31,6 +31,7 @@
 		9CB27D0AC8073D7A6AEB338B /* AppRoute.swift in Sources */ = {isa = PBXBuildFile; fileRef = ABB2F5686456608FFDDD70C6 /* AppRoute.swift */; };
 		A2D584741066DD20F81F63E8 /* AuthorView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 01835208C2EFB17983EAAEE4 /* AuthorView.swift */; };
 		AD5B8DB9038F01D772797B96 /* Theme.swift in Sources */ = {isa = PBXBuildFile; fileRef = 94AC34A006A6A8C59F84554F /* Theme.swift */; };
+		B7C8D9E0F1A2034455AB0002 /* HGDuoLayout.swift in Sources */ = {isa = PBXBuildFile; fileRef = B7C8D9E0F1A2034455AB0001 /* HGDuoLayout.swift */; };
 		AE70CB262356BA080E2C4841 /* HomeView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C329DDF4993EBB0BB196D6A1 /* HomeView.swift */; };
 		BA0F66DFDA6E6937AC8B3E19 /* Models.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9123C816189AAE280337AA68 /* Models.swift */; };
 		BDCB5651BC43C8E141D159F1 /* TopicDetailView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7396BBEFD2B73077DD6B1350 /* TopicDetailView.swift */; };
@@ -72,6 +73,7 @@
 		88CCA54FC463EA9C487E8073 /* ProfileEditView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProfileEditView.swift; sourceTree = "<group>"; };
 		9123C816189AAE280337AA68 /* Models.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Models.swift; sourceTree = "<group>"; };
 		94AC34A006A6A8C59F84554F /* Theme.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Theme.swift; sourceTree = "<group>"; };
+		B7C8D9E0F1A2034455AB0001 /* HGDuoLayout.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HGDuoLayout.swift; sourceTree = "<group>"; };
 		97D94D046987C4A24ED29526 /* MineView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MineView.swift; sourceTree = "<group>"; };
 		ABB2F5686456608FFDDD70C6 /* AppRoute.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppRoute.swift; sourceTree = "<group>"; };
 		AC6E896E9DD05964D7E47410 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
@@ -279,6 +281,7 @@
 				D2E3F4A5B6C708293A4B000 /* HGPlayerContainer.swift */,
 				A8F3E21C9D4B7A10E55C001 /* SkeletonViews.swift */,
 				94AC34A006A6A8C59F84554F /* Theme.swift */,
+				B7C8D9E0F1A2034455AB0001 /* HGDuoLayout.swift */,
 				AE96197F24FE04F6919294AB /* VideoCardView.swift */,
 			);
 			path = UI;
@@ -425,6 +428,7 @@
 				D72AFD37776EBF52AFB2BF6F /* InfiniteScrollFooter.swift in Sources */,
 				868252E1873B90BA6CF955BD /* LiquidTabBar.swift in Sources */,
 				AD5B8DB9038F01D772797B96 /* Theme.swift in Sources */,
+				B7C8D9E0F1A2034455AB0002 /* HGDuoLayout.swift in Sources */,
 				A8F3E21C9D4B7A10E55C002 /* SkeletonViews.swift in Sources */,
 				C1D2E3F4A5B60718293A001 /* HGImageLightbox.swift in Sources */,
 				D2E3F4A5B6C708293A4B001 /* HGPlayerContainer.swift in Sources */,
@@ -440,7 +444,7 @@
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 1;
+				CURRENT_PROJECT_VERSION = 4;
 				DEVELOPMENT_TEAM = FP4K7G3F83;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = HuangguoNative/Info.plist;
@@ -448,7 +452,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 1.0;
+				MARKETING_VERSION = 1.4;
 				PRODUCT_BUNDLE_IDENTIFIER = com.huangguo.native;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
@@ -484,7 +488,7 @@
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 1;
+				CURRENT_PROJECT_VERSION = 4;
 				DEVELOPMENT_TEAM = FP4K7G3F83;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = HuangguoNative/Info.plist;
@@ -492,7 +496,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 1.0;
+				MARKETING_VERSION = 1.4;
 				PRODUCT_BUNDLE_IDENTIFIER = com.huangguo.native;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";

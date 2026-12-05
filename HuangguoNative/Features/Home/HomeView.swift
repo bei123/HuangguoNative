@@ -15,12 +15,14 @@ struct HomeView: View {
 	@State private var searchPage = 1
 	@State private var searchPages = 1
 	@State private var searchLoading = false
+	@Environment(\.horizontalSizeClass) private var horizontalSizeClass
+	@Environment(\.hgPageInset) private var pageInset
 
 	var body: some View {
 		ScrollView {
 			VStack(alignment: .leading, spacing: 0) {
 				searchBar
-					.padding(.horizontal, 16)
+					.padding(.horizontal, pageInset)
 					.padding(.top, 4)
 					.padding(.bottom, 8)
 
@@ -94,7 +96,7 @@ struct HomeView: View {
 			LazyVStack(spacing: 4) {
 				ForEach(searchItems) { item in
 					Button { path.append(AppRoute.detail(item.id, preferEp: 0)) } label: {
-						VideoRowCard(item: item).padding(.horizontal, 16)
+						VideoRowCard(item: item).padding(.horizontal, pageInset)
 					}
 					.buttonStyle(.plain)
 				}
@@ -113,11 +115,12 @@ struct HomeView: View {
 				quick("rectangle.stack.fill", "专题") { path.append(AppRoute.topics) }
 				quick("clock.fill", "更新") { path.append(AppRoute.latest) }
 			}
-			.padding(.horizontal, 16)
+			.padding(.horizontal, pageInset)
 		}
 
 		if !data.banners.isEmpty {
-			// 官网 Banner 实测 1920×640（3:1）；宽≈屏宽-32，避免 16:9/竖图框裁左右
+			// 官网 Banner 实测 1920×640（3:1）；边距随 size class；宽屏封顶高度
+			let inset = pageInset
 			ScrollView(.horizontal, showsIndicators: false) {
 				HStack(spacing: 12) {
 					ForEach(data.banners) { b in
@@ -126,12 +129,12 @@ struct HomeView: View {
 						}
 						.buttonStyle(.plain)
 						.containerRelativeFrame(.horizontal) { length, _ in
-							max(length - 32, 200)
+							max(length - inset * 2, 200)
 						}
 					}
 				}
 				.scrollTargetLayout()
-				.padding(.horizontal, 16)
+				.padding(.horizontal, inset)
 			}
 			.scrollTargetBehavior(.viewAligned)
 			.padding(.top, 16)
@@ -168,15 +171,15 @@ struct HomeView: View {
 						.buttonStyle(.plain)
 					}
 				}
-				.padding(.horizontal, 16)
+				.padding(.horizontal, pageInset)
 			}
 		}
 	}
 
-	/// 对齐 Android：封面 168×94（约 16:9），标题 + 作品数
+	/// 对齐 Android：封面约 16:9；regular 加宽
 	private func topicCard(_ t: TopicLite) -> some View {
-		let w: CGFloat = 168
-		let h: CGFloat = 94
+		let w = HGLayout.topicStripWidth(horizontalSizeClass)
+		let h = w * 94.0 / 168.0
 		return VStack(alignment: .leading, spacing: 6) {
 			HGCoverImage(url: t.cover, cornerRadius: 10, contentMode: .fill)
 				.frame(width: w, height: h)
@@ -201,6 +204,7 @@ struct HomeView: View {
 		ZStack(alignment: .bottomLeading) {
 			HGCoverImage(url: b.image, cornerRadius: 14, contentMode: .fill)
 				.frame(maxWidth: .infinity, maxHeight: .infinity)
+				.hgBackgroundExtension()
 			LinearGradient(
 				colors: [.clear, .black.opacity(0.72)],
 				startPoint: .center,
@@ -223,8 +227,10 @@ struct HomeView: View {
 				.padding(12)
 			}
 		}
+		// Duo 宽屏：保持约 3:1，但限制最大高度，避免内屏过扁
 		.aspectRatio(3, contentMode: .fit)
 		.frame(maxWidth: .infinity)
+		.frame(maxHeight: HGLayout.bannerMaxHeight(horizontalSizeClass))
 		.clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
 		.contentShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
 	}
@@ -239,7 +245,7 @@ struct HomeView: View {
 					.buttonStyle(.plain)
 				}
 			}
-			.padding(.horizontal, 16)
+			.padding(.horizontal, pageInset)
 		}
 	}
 

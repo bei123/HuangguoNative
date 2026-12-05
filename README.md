@@ -1,12 +1,12 @@
 # 黄果 · HuangguoNative
 
-iOS 上的黄果短剧原生客户端（SwiftUI）。浏览、搜索、刷剧、播放，登录后可点赞 / 收藏 / 评论。
+iOS 上的黄果短剧原生客户端（SwiftUI）。浏览、搜索、刷剧、播放，登录后可点赞 / 收藏 / 评论。面向 **iOS 26+**，并适配 **iPhone Duo**（折叠、竖栏、折缝）。
 
 [![Release](https://img.shields.io/github/v/release/bei123/HuangguoNative?style=flat-square&label=release)](https://github.com/bei123/HuangguoNative/releases/latest)
 [![Downloads](https://img.shields.io/github/downloads/bei123/HuangguoNative/total?style=flat-square&logo=github)](https://github.com/bei123/HuangguoNative/releases)
 [![License](https://img.shields.io/github/license/bei123/HuangguoNative?style=flat-square)](LICENSE)
 
-[下载](#下载) · [功能](#功能) · [从源码运行](#从源码运行) · [相关](#相关)
+[下载](#下载) · [功能](#功能) · [iPhone Duo](#iphone-duo) · [从源码运行](#从源码运行) · [相关](#相关)
 
 ## 下载
 
@@ -35,9 +35,26 @@ iOS 上的黄果短剧原生客户端（SwiftUI）。浏览、搜索、刷剧、
 - 首页：Banner、原创、精选、上新、热播、专题；海报评分与集数文案对齐 Android
 - 发现：分类浏览，上拉加载
 - 刷短剧：竖滑随机推荐；长按倍速（藏 UI）；进度预览；可连看全集
-- 详情：简介 / 选集 / 评论 Tab；横屏全屏；断点续播
+  - 下滑自动收起 Tab；左缘右滑可恢复底栏 / 退出连播；从其它入口 push 进来时支持系统侧滑返回
+  - 画面铺满安全区，避免竖栏旁黑边
+- 详情：简介 / 选集 / 评论 Tab；横屏全屏；断点续播；内屏可用分栏（避折缝）
 - 搜索、榜单、专题、图文
 - 登录后：历史（含吃瓜 / 漫剧）、收藏、点赞、关注、消息、换线路
+
+## iPhone Duo
+
+布局与交互集中在 `UI/HGDuoLayout.swift`，对齐 [针对 iPhone Duo 设计](https://developer.apple.com/cn/design/human-interface-guidelines/) / Preparing for Duo：
+
+| 能力 | 说明 |
+| --- | --- |
+| Size Class 边距 | compact 16 / regular 24；海报条、专题条、列表缩略图随宽度缩放 |
+| 折缝与网格 | 半折 / 全开偏好偶数列；网格可用宽扣除 `ReservedRegion.division` |
+| 竖栏（Vertical controls） | Tab / 工具栏可竖排；刷剧操作轨与 HUD 放在竖栏对侧，避免挡住点赞评论 |
+| Overlay Arrangement | 刷剧半折时 HUD 收纳到折缝另一侧半屏（或帐篷折下半屏） |
+| 详情分栏 | regular 且足够宽时用 `ArrangementView` 避折缝；播放器高度随容器 16:9 封顶 |
+| Sheet / Tab | Sheet 放置与 Tab 压缩行为按平台可用性修饰；刷剧沉浸时偏好工具栏项压缩 |
+
+日常不锁死竖屏（见 `Core/AppOrientation.swift`）。
 
 ## 从源码运行
 
@@ -45,7 +62,7 @@ iOS 上的黄果短剧原生客户端（SwiftUI）。浏览、搜索、刷剧、
 | --- | --- |
 | Xcode | 26+ |
 | 部署目标 | iOS 26.0 |
-| 机型 | iPhone 11 及更新（含 SE 第 2 代及更新） |
+| 机型 | iPhone 11 及更新（含 SE 第 2 代及更新）；Duo 相关能力需对应机型 / 模拟器 |
 | Bundle ID | `com.huangguo.native` |
 
 ```bash

@@ -1,6 +1,7 @@
 import SwiftUI
 
 struct MyListView: View {
+	@Environment(\.hgPageInset) private var pageInset
 	@Binding var path: NavigationPath
 	let kind: MyListKind
 
@@ -23,7 +24,7 @@ struct MyListView: View {
 					histChip("漫剧", "manju")
 					Spacer()
 				}
-				.padding(.horizontal, 16)
+				.padding(.horizontal, pageInset)
 				.padding(.vertical, 8)
 			}
 
@@ -67,7 +68,7 @@ struct MyListView: View {
 										}
 										Spacer()
 									}
-									.padding(.horizontal, 16)
+									.padding(.horizontal, pageInset)
 								}.buttonStyle(.plain)
 							}
 						}
@@ -157,7 +158,7 @@ struct MyListView: View {
 			}
 			Spacer(minLength: 0)
 		}
-		.padding(.horizontal, 16)
+		.padding(.horizontal, pageInset)
 	}
 
 	private func load(reset: Bool) async {

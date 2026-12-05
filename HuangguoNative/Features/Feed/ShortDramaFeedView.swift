@@ -32,14 +32,45 @@ struct ShortDramaFeedView: View {
 	@State private var swipeHintText = "上滑看下一条"
 	/// 长按倍速时锁住分页滑动，避免误切下一条
 	@State private var scrollLocked = false
+	/// 分页 ScrollView 往往触发不了系统 onScrollDown；用手势/切集主动收起 Tab
+	@State private var tabBarCollapsed = false
 
 	/// 有内容且未过期：切回 Tab 不重洗牌（安卓 FEED_KEEP_TTL = 10min）
 	private let feedKeepTTL: TimeInterval = 10 * 60
+
+	private func hintAlignment(for fold: HGLayout.FoldChromePlacement) -> Alignment {
+		switch fold {
+		case .side(.trailing, _): return .trailing
+		case .side(.leading, _): return .leading
+		default: return .center
+		}
+	}
+
+	private func collapseTabBarIfNeeded() {
+		guard !tabBarCollapsed else { return }
+		tabBarCollapsed = true
+	}
+
+	/// Tab 根页左缘返回：退出连播或展开已收起的 Tab（push 栈由系统侧滑 pop）
+	private func handleChromeSwipeBack() {
+		if seriesVideoId != nil, let id = currentID {
+			exitSeriesBinge(keeping: id)
+			return
+		}
+		if tabBarCollapsed {
+			tabBarCollapsed = false
+		}
+	}
+
+	private var needsChromeSwipeBack: Bool {
+		path.isEmpty && (tabBarCollapsed || seriesVideoId != nil)
+	}
 
 	var body: some View {
 		GeometryReader { geo in
 			// 仅作「有有效尺寸」门闸；真正的分页高度交给 containerRelativeFrame，贴齐 ScrollView 可视区，避免露下一条
 			let ready = geo.size.width > 32 && geo.size.height > 32
+			let edgeWidth = max(28, geo.safeAreaInsets.leading + 20)
 			ZStack {
 				Color.black
 				if loading && items.isEmpty {
@@ -91,12 +122,21 @@ struct ShortDramaFeedView: View {
 						.scrollIndicators(.hidden)
 						.scrollDisabled(scrollLocked)
 						.clipShape(Rectangle())
+						.onScrollPhaseChange { _, phase in
+							// 分页滑动一开始就收起 Tab（系统 onScrollDown 对 paging 经常不生效）
+							if phase == .interacting || phase == .decelerating {
+								collapseTabBarIfNeeded()
+							}
+						}
 
-						// 长按倍速锁滑动时一并藏掉顶栏提示，画面更干净
+						// 顶栏提示：避开折缝与遮挡区
 						if !scrollLocked {
+							let fold = HGLayout.foldChromePlacement(in: geo, toolbarVerticalEdge: nil)
 							VStack(spacing: 8) {
 								if seriesVideoId != nil {
-									Text("连播中 · 点右侧「退出连播」可返回")
+									Text(fold.isFolded
+										 ? "连播中 · 点半屏内「退出连播」"
+										 : "连播中 · 点右侧「退出连播」可返回")
 										.font(.caption.weight(.semibold))
 										.foregroundStyle(.white)
 										.padding(.horizontal, 12)
@@ -105,7 +145,7 @@ struct ShortDramaFeedView: View {
 										.allowsHitTesting(false)
 								}
 								if showSwipeHint {
-									Text(swipeHintText)
+									Text(fold.isFolded ? "上滑切换" : swipeHintText)
 										.font(.caption.weight(.semibold))
 										.foregroundStyle(.white)
 										.padding(.horizontal, 12)
@@ -115,15 +155,43 @@ struct ShortDramaFeedView: View {
 										.allowsHitTesting(false)
 								}
 							}
-							.padding(.top, 10)
+							.padding(.top, 10 + HGLayout.occlusionTopInset(in: geo))
+							.frame(maxWidth: .infinity, alignment: hintAlignment(for: fold))
+							.padding(.horizontal, 16)
 							.transition(.opacity)
+						}
+
+						// 根页左缘返回（收起 Tab / 退出连播）；push 页交给系统 interactivePop
+						if needsChromeSwipeBack {
+							HStack {
+								Color.clear
+									.frame(width: edgeWidth)
+									.contentShape(Rectangle())
+									.gesture(
+										DragGesture(minimumDistance: 24)
+											.onEnded { value in
+												let dx = value.translation.width
+												let dy = abs(value.translation.height)
+												guard dx > 64, dx > dy * 1.2 else { return }
+												handleChromeSwipeBack()
+											}
+									)
+								Spacer(minLength: 0)
+							}
+							.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
 						}
 					}
 				}
 			}
 		}
 		.background(Color.black.ignoresSafeArea())
+		// 画面铺进竖栏安全区，去掉右侧黑边；HUD 仍按 safeArea 内缩
+		.ignoresSafeArea()
+		.background(HGEnableInteractivePopGesture())
 		.toolbar(.hidden, for: .navigationBar)
+		.toolbar(tabBarCollapsed ? .hidden : .automatic, for: .tabBar)
+		.modifier(HGShortsTabCompressModifier())
+		.animation(.snappy(duration: 0.25), value: tabBarCollapsed)
 		.task {
 			guard items.isEmpty else { return }
 			await load(reset: true)
@@ -133,17 +201,24 @@ struct ShortDramaFeedView: View {
 			}
 		}
 		.onChange(of: isActive) { _, active in
+			if !active {
+				tabBarCollapsed = false
+				return
+			}
 			// 对齐安卓 onShow：推荐流过期则重新随机；连播中只续播
-			guard active else { return }
 			guard !items.isEmpty else { return }
 			guard seriesVideoId == nil else { return }
 			let fresh = feedLoadedAt.map { Date().timeIntervalSince($0) < feedKeepTTL } ?? false
 			if fresh { return }
 			Task { await load(reset: true) }
 		}
-		.onChange(of: currentID) { _, newID in
+		.onChange(of: currentID) { oldID, newID in
 			if showSwipeHint {
 				withAnimation(.easeOut(duration: 0.25)) { showSwipeHint = false }
+			}
+			// 切到下一条即收起 Tab
+			if oldID != nil, newID != nil, oldID != newID {
+				collapseTabBarIfNeeded()
 			}
 			guard let newID, let idx = items.firstIndex(where: { $0.id == newID }) else { return }
 			// 滑出本剧后自动结束连播状态
@@ -711,6 +786,30 @@ enum ShortDramaPlayerFactory {
 	}
 }
 
+// MARK: - 读取系统竖栏边（避开导航挡住操作键）
+
+private struct ShortDramaToolbarEdgeReader<Content: View>: View {
+	@ViewBuilder var content: (HorizontalEdge?) -> Content
+
+	var body: some View {
+		if #available(iOS 27.1, *) {
+			ShortDramaToolbarEdgeReaderInner(content: content)
+		} else {
+			content(nil)
+		}
+	}
+}
+
+@available(iOS 27.1, *)
+private struct ShortDramaToolbarEdgeReaderInner<Content: View>: View {
+	@Environment(\.toolbarVerticalEdge) private var toolbarVerticalEdge
+	@ViewBuilder var content: (HorizontalEdge?) -> Content
+
+	var body: some View {
+		content(toolbarVerticalEdge)
+	}
+}
+
 // MARK: - Cell
 
 private struct ShortDramaCell: View {
@@ -761,10 +860,40 @@ private struct ShortDramaCell: View {
 	@State private var activeSwitchTask: Task<Void, Never>?
 
 	var body: some View {
-		ZStack {
-			Color.black
+		ShortDramaToolbarEdgeReader { barEdge in
+			shortDramaCellBody(toolbarVerticalEdge: barEdge)
+		}
+	}
 
-			// 画面
+	@ViewBuilder
+	private func shortDramaCellBody(toolbarVerticalEdge: HorizontalEdge?) -> some View {
+		GeometryReader { geo in
+			let fold = HGLayout.foldChromePlacement(in: geo, toolbarVerticalEdge: toolbarVerticalEdge)
+			let folded = fold.isFolded
+			// 半折：操作键靠折缝内侧；平铺：竖栏在右则操作轨改左侧，避免被导航挡住
+			let railTrailing: Bool = {
+				if case .side(let edge, _) = fold {
+					// 半屏内侧朝向折缝：leading 半屏 → 轨在半屏右侧；trailing 半屏 → 轨在半屏左侧
+					return edge == .leading
+				}
+				// 平铺：系统竖栏在 trailing 时操作轨改 leading
+				if toolbarVerticalEdge == .trailing
+					|| geo.safeAreaInsets.trailing > geo.safeAreaInsets.leading + 16 {
+					return false
+				}
+				return true
+			}()
+			let railInset = (
+				leading: max(12, geo.safeAreaInsets.leading),
+				trailing: max(10, geo.safeAreaInsets.trailing)
+			)
+			let hudSidePad = railTrailing ? railInset.trailing : railInset.leading
+			let sideReserve = max(56, 44 + hudSidePad)
+			let bottomReserve = max(folded ? 44 : 52, 28 + geo.safeAreaInsets.bottom)
+			let occlusionTop = HGLayout.occlusionTopInset(in: geo)
+			ZStack {
+			Color.black.ignoresSafeArea()
+
 			Group {
 				if let player {
 					HGPlayerLayerView(player: player)
@@ -772,35 +901,21 @@ private struct ShortDramaCell: View {
 					HGCoverImage(url: page.cover, cornerRadius: 0, contentMode: .fill)
 				}
 			}
+			.frame(maxWidth: .infinity, maxHeight: .infinity)
+			.ignoresSafeArea()
+			.clipped()
 			.allowsHitTesting(false)
 
-			// 上下遮罩：倍速/拖进度时收起，避免挡画面
 			if !chromeHidden {
-				VStack(spacing: 0) {
-					LinearGradient(
-						colors: [.black.opacity(0.35), .clear],
-						startPoint: .top,
-						endPoint: .bottom
-					)
-					.frame(height: 100)
-					Spacer(minLength: 0)
-					LinearGradient(
-						colors: [.clear, .black.opacity(0.55), .black.opacity(0.82)],
-						startPoint: .top,
-						endPoint: .bottom
-					)
-					.frame(height: 280)
-				}
-				.transition(.opacity)
-				.allowsHitTesting(false)
+				foldAwareScrim(fold: fold, size: geo.size)
+					.transition(.opacity)
+					.allowsHitTesting(false)
 			}
 
-			// 仅中间画面响应点击暂停 / 长按倍速（避开底部进度条与右侧按钮）
-			// 注意：不能在 pressing=true 时立刻 beginBoost，否则短按会走「加速→恢复→再 toggle」又停掉
 			Color.clear
 				.contentShape(Rectangle())
-				.padding(.trailing, chromeHidden ? 0 : 78)
-				.padding(.bottom, chromeHidden ? 0 : 58)
+				.padding(railTrailing ? .trailing : .leading, chromeHidden ? 0 : (folded ? sideReserve * 0.35 : sideReserve))
+				.padding(.bottom, chromeHidden ? 0 : bottomReserve)
 				.onTapGesture { handleVideoTap() }
 				.onLongPressGesture(minimumDuration: 0.35, maximumDistance: 64, pressing: { pressing in
 					if pressing {
@@ -810,13 +925,11 @@ private struct ShortDramaCell: View {
 						let engaged = boosting
 						endBoost()
 						if engaged {
-							// 松手结束倍速时系统偶发再派发 tap，吞掉以免又暂停
 							suppressTapAfterBoost = true
 						}
 					}
 				}, perform: {})
 
-			// 加载 / 失败（倍速中不打扰）
 			if loadingPlay, !boosting {
 				ProgressView()
 					.tint(HGTheme.accent)
@@ -840,19 +953,17 @@ private struct ShortDramaCell: View {
 				.allowsHitTesting(false)
 			}
 
-			// 暂停（倍速 / 拖进度中不显示）
 			if paused, player != nil, !boosting, !scrubbing {
 				Image(systemName: "play.fill")
-					.font(.system(size: 40, weight: .bold))
+					.font(.system(size: folded ? 32 : 40, weight: .bold))
 					.foregroundStyle(.white)
-					.padding(26)
+					.padding(folded ? 20 : 26)
 					.background(.ultraThinMaterial.opacity(0.55), in: Circle())
 					.shadow(color: .black.opacity(0.35), radius: 12, y: 4)
 					.transition(.scale(scale: 0.85).combined(with: .opacity))
 					.allowsHitTesting(false)
 			}
 
-			// 长按倍速提示：顶栏下方居中（对齐安卓 speed-badge）
 			if boosting {
 				VStack {
 					Text("\(String(format: "%.1f", holdSpeed))×")
@@ -862,120 +973,27 @@ private struct ShortDramaCell: View {
 						.padding(.vertical, 8)
 						.background(HGTheme.accent, in: Capsule())
 						.shadow(color: .black.opacity(0.35), radius: 10, y: 4)
-						.padding(.top, 56)
+						.padding(.top, 56 + occlusionTop)
 					Spacer(minLength: 0)
 				}
 				.transition(.opacity.combined(with: .scale(scale: 0.92)))
 				.allowsHitTesting(false)
 			}
 
-			// 标题 / 侧栏：倍速或拖进度时隐藏（对齐安卓 hud-info / hud-actions）
-			if !chromeHidden {
-				HStack(alignment: .bottom, spacing: 12) {
-					VStack(alignment: .leading, spacing: 10) {
-						if !page.badge.isEmpty || page.isFinished {
-							HStack(spacing: 6) {
-								if !page.badge.isEmpty {
-									Text(page.badge)
-										.font(.caption2.weight(.bold))
-										.foregroundStyle(.black)
-										.padding(.horizontal, 8)
-										.padding(.vertical, 4)
-										.background(HGTheme.accent, in: Capsule())
-								}
-								if page.isFinished {
-									Text("全集")
-										.font(.caption2.weight(.bold))
-										.foregroundStyle(.white)
-										.padding(.horizontal, 8)
-										.padding(.vertical, 4)
-										.background(.white.opacity(0.18), in: Capsule())
-								}
-							}
-						}
-
-						Text(page.title)
-							.font(.title3.weight(.bold))
-							.foregroundStyle(.white)
-							.lineLimit(2)
-							.shadow(color: .black.opacity(0.5), radius: 6, y: 2)
-
-						metaRow
-
-						if !page.desc.isEmpty {
-							Text(page.desc)
-								.font(.footnote)
-								.foregroundStyle(.white.opacity(0.78))
-								.lineLimit(2)
-						}
-
-						if !page.tags.isEmpty {
-							HStack(spacing: 6) {
-								ForEach(Array(page.tags.prefix(3)), id: \.self) { tag in
-									Text("#\(tag)")
-										.font(.caption2.weight(.semibold))
-										.foregroundStyle(.white.opacity(0.85))
-										.padding(.horizontal, 8)
-										.padding(.vertical, 4)
-										.background(.white.opacity(0.12), in: Capsule())
-										.lineLimit(1)
-								}
-							}
-						}
-					}
-					.frame(maxWidth: .infinity, alignment: .leading)
-					.allowsHitTesting(false)
-
-					VStack(spacing: 18) {
-						sideAction(
-							system: page.liked ? "heart.fill" : "heart",
-							title: page.liked ? "已赞" : "点赞",
-							emphasized: page.liked,
-							action: onToggleLike
-						)
-						sideAction(
-							system: page.collected ? "star.fill" : "star",
-							title: page.collected ? "已藏" : "收藏",
-							emphasized: page.collected,
-							action: onToggleCollect
-						)
-						sideAction(
-							system: "bubble.left.and.bubble.right.fill",
-							title: "评论",
-							action: { showComments = true }
-						)
-						sideAction(
-							system: seriesArmed
-								? "rectangle.stack.badge.minus"
-								: "rectangle.stack.badge.play.fill",
-							title: watchAllTitle,
-							action: onWatchAll
-						)
-						sideAction(
-							system: "gauge.with.dots.needle.67percent",
-							title: "\(String(format: "%.1f", holdSpeed))x",
-							action: cycleHoldSpeed
-						)
-					}
-					.padding(.bottom, 4)
-				}
-				.padding(.horizontal, 16)
-				.padding(.bottom, 52)
-				.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
+			if !chromeHidden || !boosting {
+				foldAwareHUD(
+					fold: fold,
+					size: geo.size,
+					railTrailing: railTrailing,
+					railInset: railInset,
+					showInfo: !chromeHidden,
+					showProgress: !boosting,
+					compact: folded
+				)
 				.transition(.opacity)
 			}
-
-			// 底进度：倍速时隐藏；拖动时保留预览（对齐安卓 prog-wrap）
-			if !boosting {
-				VStack {
-					Spacer(minLength: 0)
-					progressScrubber
-						.padding(.horizontal, 16)
-						.padding(.bottom, 4)
-				}
-				.transition(.opacity)
-			}
-		}
+			} // ZStack
+		} // GeometryReader
 		.animation(.snappy(duration: 0.22), value: paused)
 		.animation(.snappy(duration: 0.2), value: boosting)
 		.animation(.snappy(duration: 0.2), value: scrubbing)
@@ -1008,6 +1026,7 @@ private struct ShortDramaCell: View {
 			)
 			.presentationDetents([.medium, .large])
 			.presentationDragIndicator(.visible)
+			.modifier(HGSheetPlacementModifier())
 		}
 		.accessibilityElement(children: .contain)
 		.accessibilityLabel("\(page.title) 第\(page.ep)集")
@@ -1016,6 +1035,234 @@ private struct ShortDramaCell: View {
 
 	/// 倍速 / 拖进度：藏标题与侧栏，对齐安卓
 	private var chromeHidden: Bool { boosting || scrubbing }
+
+	@ViewBuilder
+	private func foldAwareScrim(fold: HGLayout.FoldChromePlacement, size: CGSize) -> some View {
+		switch fold {
+		case .overlay:
+			VStack(spacing: 0) {
+				LinearGradient(
+					colors: [.black.opacity(0.28), .clear],
+					startPoint: .top,
+					endPoint: .bottom
+				)
+				.frame(height: min(88, size.height * 0.12))
+				Spacer(minLength: 0)
+				LinearGradient(
+					colors: [.clear, .black.opacity(0.5), .black.opacity(0.78)],
+					startPoint: .top,
+					endPoint: .bottom
+				)
+				.frame(height: min(240, size.height * 0.32))
+			}
+		case .side(let edge, let paneWidth):
+			HStack(spacing: 0) {
+				if edge == .trailing { Spacer(minLength: 0) }
+				LinearGradient(
+					colors: edge == .trailing
+						? [.clear, .black.opacity(0.55)]
+						: [.black.opacity(0.55), .clear],
+					startPoint: .leading,
+					endPoint: .trailing
+				)
+				.frame(width: paneWidth)
+				if edge == .leading { Spacer(minLength: 0) }
+			}
+		case .bottom(let paneHeight):
+			VStack(spacing: 0) {
+				Spacer(minLength: 0)
+				LinearGradient(
+					colors: [.clear, .black.opacity(0.62)],
+					startPoint: .top,
+					endPoint: .bottom
+				)
+				.frame(height: paneHeight)
+			}
+		}
+	}
+
+	@ViewBuilder
+	private func foldAwareHUD(
+		fold: HGLayout.FoldChromePlacement,
+		size: CGSize,
+		railTrailing: Bool,
+		railInset: (leading: CGFloat, trailing: CGFloat),
+		showInfo: Bool,
+		showProgress: Bool,
+		compact: Bool
+	) -> some View {
+		let info = infoBlock(compact: compact)
+		let rail = sideActionRail(compact: compact)
+		switch fold {
+		case .overlay:
+			VStack(spacing: 0) {
+				Spacer(minLength: 0)
+				if showInfo {
+					HStack(alignment: .bottom, spacing: 12) {
+						if !railTrailing { rail }
+						info
+							.frame(maxWidth: .infinity, alignment: .leading)
+							.allowsHitTesting(false)
+						if railTrailing { rail }
+					}
+					.padding(.leading, railInset.leading)
+					.padding(.trailing, railInset.trailing)
+					.padding(.bottom, 8)
+				}
+				if showProgress {
+					progressScrubber
+						.padding(.leading, railInset.leading)
+						.padding(.trailing, railInset.trailing)
+						.padding(.bottom, 4 + max(0, 6))
+				}
+			}
+			.padding(.bottom, 10)
+
+		case .side(let edge, let paneWidth):
+			// 操作轨靠折缝内侧，远离外侧系统导航栏
+			HStack(spacing: 0) {
+				if edge == .trailing { Color.clear.frame(maxWidth: .infinity) }
+				VStack(spacing: 12) {
+					Spacer(minLength: 0)
+					if showInfo {
+						HStack(alignment: .bottom, spacing: 10) {
+							// leading 半屏：轨在右侧（朝折缝）；trailing 半屏：轨在左侧（朝折缝）
+							if edge == .trailing { rail }
+							info
+								.frame(maxWidth: .infinity, alignment: .leading)
+								.allowsHitTesting(false)
+							if edge == .leading { rail }
+						}
+					}
+					if showProgress {
+						progressScrubber
+					}
+				}
+				.padding(.leading, edge == .leading ? max(12, railInset.leading) : 12)
+				.padding(.trailing, edge == .trailing ? max(12, railInset.trailing) : 12)
+				.padding(.bottom, 16 + 4)
+				.frame(width: paneWidth, height: size.height)
+				if edge == .leading { Color.clear.frame(maxWidth: .infinity) }
+			}
+
+		case .bottom(let paneHeight):
+			VStack(spacing: 0) {
+				Spacer(minLength: 0)
+				VStack(spacing: 10) {
+					if showInfo {
+						HStack(alignment: .bottom, spacing: 10) {
+							if !railTrailing { rail }
+							info
+								.frame(maxWidth: .infinity, alignment: .leading)
+								.allowsHitTesting(false)
+							if railTrailing { rail }
+						}
+					}
+					if showProgress {
+						progressScrubber
+					}
+				}
+				.padding(.leading, railInset.leading)
+				.padding(.trailing, railInset.trailing)
+				.padding(.bottom, 14)
+				.frame(height: paneHeight)
+				.frame(maxWidth: .infinity)
+			}
+		}
+	}
+
+	private func infoBlock(compact: Bool) -> some View {
+		VStack(alignment: .leading, spacing: compact ? 6 : 10) {
+			if !page.badge.isEmpty || page.isFinished {
+				HStack(spacing: 6) {
+					if !page.badge.isEmpty {
+						Text(page.badge)
+							.font(.caption2.weight(.bold))
+							.foregroundStyle(.black)
+							.padding(.horizontal, 8)
+							.padding(.vertical, 4)
+							.background(HGTheme.accent, in: Capsule())
+					}
+					if page.isFinished {
+						Text("全集")
+							.font(.caption2.weight(.bold))
+							.foregroundStyle(.white)
+							.padding(.horizontal, 8)
+							.padding(.vertical, 4)
+							.background(.white.opacity(0.18), in: Capsule())
+					}
+				}
+			}
+
+			Text(page.title)
+				.font((compact ? Font.headline : Font.title3).weight(.bold))
+				.foregroundStyle(.white)
+				.lineLimit(compact ? 2 : 2)
+				.shadow(color: .black.opacity(0.5), radius: 6, y: 2)
+
+			metaRow
+
+			if !compact, !page.desc.isEmpty {
+				Text(page.desc)
+					.font(.footnote)
+					.foregroundStyle(.white.opacity(0.78))
+					.lineLimit(2)
+			}
+
+			if !compact, !page.tags.isEmpty {
+				HStack(spacing: 6) {
+					ForEach(Array(page.tags.prefix(3)), id: \.self) { tag in
+						Text("#\(tag)")
+							.font(.caption2.weight(.semibold))
+							.foregroundStyle(.white.opacity(0.85))
+							.padding(.horizontal, 8)
+							.padding(.vertical, 4)
+							.background(.white.opacity(0.12), in: Capsule())
+							.lineLimit(1)
+					}
+				}
+			}
+		}
+	}
+
+	private func sideActionRail(compact: Bool) -> some View {
+		VStack(spacing: compact ? 14 : 18) {
+			sideAction(
+				system: page.liked ? "heart.fill" : "heart",
+				title: page.liked ? "已赞" : "点赞",
+				emphasized: page.liked,
+				compact: compact,
+				action: onToggleLike
+			)
+			sideAction(
+				system: page.collected ? "star.fill" : "star",
+				title: page.collected ? "已藏" : "收藏",
+				emphasized: page.collected,
+				compact: compact,
+				action: onToggleCollect
+			)
+			sideAction(
+				system: "bubble.left.and.bubble.right.fill",
+				title: "评论",
+				compact: compact,
+				action: { showComments = true }
+			)
+			sideAction(
+				system: seriesArmed
+					? "rectangle.stack.badge.minus"
+					: "rectangle.stack.badge.play.fill",
+				title: watchAllTitle,
+				compact: compact,
+				action: onWatchAll
+			)
+			sideAction(
+				system: "gauge.with.dots.needle.67percent",
+				title: "\(String(format: "%.1f", holdSpeed))x",
+				compact: compact,
+				action: cycleHoldSpeed
+			)
+		}
+	}
 
 	private var watchAllTitle: String {
 		if expanding { return "展开中" }
@@ -1291,21 +1538,24 @@ private struct ShortDramaCell: View {
 		system: String,
 		title: String,
 		emphasized: Bool = false,
+		compact: Bool = false,
 		action: @escaping () -> Void
 	) -> some View {
 		Button(action: action) {
-			VStack(spacing: 6) {
+			VStack(spacing: compact ? 4 : 6) {
 				Image(systemName: system)
-					.font(.title2.weight(.semibold))
+					.font((compact ? Font.title3 : Font.title2).weight(.semibold))
 					.foregroundStyle(emphasized ? HGTheme.accent : .white)
-					.frame(width: 48, height: 48)
+					.frame(width: compact ? 42 : 48, height: compact ? 42 : 48)
 					.background(.ultraThinMaterial.opacity(0.55), in: Circle())
 					.overlay(Circle().strokeBorder(.white.opacity(0.16), lineWidth: 0.5))
 				Text(title)
 					.font(.caption2.weight(.bold))
 					.foregroundStyle(emphasized ? HGTheme.accent : .white.opacity(0.92))
+					.lineLimit(1)
+					.minimumScaleFactor(0.8)
 			}
-			.frame(width: 64)
+			.frame(width: compact ? 56 : 64)
 			.contentShape(Rectangle())
 		}
 		.buttonStyle(.plain)
@@ -1686,6 +1936,7 @@ private struct ShortDramaCommentsSheet: View {
 	var onAppearLoad: () -> Void
 	var onLoadMore: () -> Void
 	var onSend: () -> Void
+	@Environment(\.hgPageInset) private var pageInset
 
 	var body: some View {
 		NavigationStack {
@@ -1715,7 +1966,7 @@ private struct ShortDramaCommentsSheet: View {
 					.tint(HGTheme.accent)
 					.disabled(commentText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
 				}
-				.padding(.horizontal, 16)
+				.padding(.horizontal, pageInset)
 				.padding(.vertical, 12)
 
 				Divider().background(HGTheme.glassStroke)
@@ -1754,7 +2005,7 @@ private struct ShortDramaCommentsSheet: View {
 											.foregroundStyle(HGTheme.textPrimary)
 											.fixedSize(horizontal: false, vertical: true)
 									}
-									.padding(.horizontal, 16)
+									.padding(.horizontal, pageInset)
 									.padding(.vertical, 12)
 									.onAppear {
 										if index >= comments.count - 3 {
@@ -1763,7 +2014,7 @@ private struct ShortDramaCommentsSheet: View {
 									}
 
 									if index < comments.count - 1 {
-										Divider().background(HGTheme.glassStroke).padding(.leading, 16)
+										Divider().background(HGTheme.glassStroke).padding(.leading, pageInset)
 									}
 								}
 
@@ -1873,5 +2124,35 @@ private struct HGPlayerLayerView: UIViewRepresentable {
 				}
 			}
 		}
+	}
+}
+
+// MARK: - Interactive pop（导航栏隐藏后仍可左缘侧滑返回）
+
+private struct HGEnableInteractivePopGesture: UIViewControllerRepresentable {
+	func makeUIViewController(context: Context) -> UIViewController {
+		HGInteractivePopHostController()
+	}
+
+	func updateUIViewController(_ uiViewController: UIViewController, context: Context) {}
+}
+
+private final class HGInteractivePopHostController: UIViewController, UIGestureRecognizerDelegate {
+	override func viewDidAppear(_ animated: Bool) {
+		super.viewDidAppear(animated)
+		guard let pop = navigationController?.interactivePopGestureRecognizer else { return }
+		pop.isEnabled = true
+		pop.delegate = self
+	}
+
+	func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
+		(navigationController?.viewControllers.count ?? 0) > 1
+	}
+
+	func gestureRecognizer(
+		_ gestureRecognizer: UIGestureRecognizer,
+		shouldRecognizeSimultaneouslyWith otherGestureRecognizer: UIGestureRecognizer
+	) -> Bool {
+		false
 	}
 }

@@ -2,6 +2,7 @@ import SwiftUI
 
 struct LoginView: View {
 	@Environment(\.dismiss) private var dismiss
+	@Environment(\.hgPageInset) private var pageInset
 	@Binding var path: NavigationPath
 	@State private var account = ""
 	@State private var password = ""
@@ -60,7 +61,8 @@ struct LoginView: View {
 				.tint(HGTheme.accent)
 				.disabled(loading)
 			}
-			.padding(20)
+			.padding(.horizontal, max(pageInset, 20))
+			.padding(.vertical, 20)
 		}
 		.background(HGTheme.bg.ignoresSafeArea())
 		.navigationTitle("登录")
@@ -88,6 +90,7 @@ struct LoginView: View {
 }
 
 struct RegisterView: View {
+	@Environment(\.hgPageInset) private var pageInset
 	@Binding var path: NavigationPath
 	@State private var account = ""
 	@State private var password = ""
@@ -141,7 +144,8 @@ struct RegisterView: View {
 				.disabled(loading)
 				.opacity(loading ? 0.7 : 1)
 			}
-			.padding(20)
+			.padding(.horizontal, max(pageInset, 20))
+			.padding(.vertical, 20)
 		}
 		.background(HGTheme.bg.ignoresSafeArea())
 		.navigationTitle("注册")

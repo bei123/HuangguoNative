@@ -2,6 +2,7 @@ import SwiftUI
 
 struct ProfileEditView: View {
 	@Environment(\.dismiss) private var dismiss
+	@Environment(\.hgPageInset) private var pageInset
 	@State private var nickname = SessionStore.shared.user.nickname
 	@State private var sign = SessionStore.shared.user.sign
 	@State private var desc = SessionStore.shared.user.desc
@@ -68,7 +69,8 @@ struct ProfileEditView: View {
 						.accessibilityLabel(tip)
 				}
 			}
-			.padding(16)
+			.padding(.horizontal, pageInset)
+			.padding(.vertical, 16)
 		}
 		.background(HGTheme.bg.ignoresSafeArea())
 		.navigationTitle("编辑资料")

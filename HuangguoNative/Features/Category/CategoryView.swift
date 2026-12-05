@@ -1,6 +1,8 @@
 import SwiftUI
 
 struct CategoryView: View {
+	@Environment(\.hgPageInset) private var pageInset
+	@Environment(\.horizontalSizeClass) private var horizontalSizeClass
 	@Binding var path: NavigationPath
 	@State private var categories: [CategoryItem] = []
 	@State private var selected: CategoryItem?
@@ -11,6 +13,7 @@ struct CategoryView: View {
 	@State private var loading = true
 	@State private var errorText = ""
 	@State private var loadToken = 0
+	@State private var gridWidth: CGFloat = 0
 	private let pageSize = 20
 
 	var body: some View {
@@ -28,23 +31,23 @@ struct CategoryView: View {
 						.foregroundStyle(HGTheme.textMuted)
 						.frame(maxWidth: .infinity, minHeight: 160)
 				} else {
+					// Duo：宽屏/折缝偏好偶数列；窄屏 adaptive
 					LazyVGrid(
-						columns: [
-							GridItem(.flexible(), spacing: 10, alignment: .top),
-							GridItem(.flexible(), spacing: 10, alignment: .top),
-							GridItem(.flexible(), spacing: 10, alignment: .top)
-						],
+						columns: posterColumns,
 						spacing: 14
 					) {
 						ForEach(items) { item in
 							Button { path.append(AppRoute.detail(item.id, preferEp: 0)) } label: {
-								VideoPosterCard(item: item, width: nil)
+								VideoPosterCard(item: item, flexible: true)
 									.frame(maxWidth: .infinity, alignment: .top)
 							}
 							.buttonStyle(.plain)
 						}
 					}
-					.padding(.horizontal, 16)
+					.padding(.horizontal, pageInset)
+					.onGeometryChange(for: CGFloat.self, of: { $0.size.width }) { _, w in
+						if abs(w - gridWidth) > 0.5 { gridWidth = w }
+					}
 
 					InfiniteScrollFooter(hasMore: hasMore, loading: loading) {
 						Task { await loadVideos(reset: false) }
@@ -64,6 +67,14 @@ struct CategoryView: View {
 				Task { await bootstrap(force: false) }
 			}
 		}
+	}
+
+	private var posterColumns: [GridItem] {
+		let usable = max(gridWidth - pageInset * 2, 1)
+		if horizontalSizeClass == .regular || usable >= 520 {
+			return HGLayout.posterColumns(width: usable)
+		}
+		return HGLayout.adaptivePosterGrid
 	}
 
 	@ViewBuilder
@@ -90,7 +101,7 @@ struct CategoryView: View {
 						.frame(minHeight: 44)
 					}
 				}
-				.padding(.horizontal, 16)
+				.padding(.horizontal, pageInset)
 			}
 			.padding(.top, 4)
 			.padding(.bottom, 10)

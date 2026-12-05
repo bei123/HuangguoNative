@@ -1,6 +1,7 @@
 import SwiftUI
 
 struct RankView: View {
+	@Environment(\.hgPageInset) private var pageInset
 	@Binding var path: NavigationPath
 	@State private var type = "hot"
 	@State private var items: [RankItem] = []
@@ -26,7 +27,7 @@ struct RankView: View {
 				}
 				Spacer()
 			}
-			.padding(.horizontal, 16)
+			.padding(.horizontal, pageInset)
 			.padding(.vertical, 10)
 
 			ScrollView {
@@ -59,7 +60,7 @@ struct RankView: View {
 									}
 									Spacer(minLength: 0)
 								}
-								.padding(.horizontal, 16)
+								.padding(.horizontal, pageInset)
 							}
 							.buttonStyle(.plain)
 						}
@@ -89,6 +90,7 @@ struct RankView: View {
 }
 
 struct LatestListView: View {
+	@Environment(\.hgPageInset) private var pageInset
 	@Binding var path: NavigationPath
 	@State private var items: [VideoCard] = []
 	@State private var page = 1
@@ -106,7 +108,7 @@ struct LatestListView: View {
 				LazyVStack(spacing: 4) {
 					ForEach(items) { item in
 						Button { path.append(AppRoute.detail(item.id, preferEp: 0)) } label: {
-							VideoRowCard(item: item).padding(.horizontal, 16)
+							VideoRowCard(item: item).padding(.horizontal, pageInset)
 						}
 						.buttonStyle(.plain)
 					}

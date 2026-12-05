@@ -50,31 +50,26 @@ struct DetailView: View {
 	@State private var endObserver: NSObjectProtocol?
 	@State private var progressSaveGate = ProgressSaveGate()
 	@Environment(\.scenePhase) private var scenePhase
+	@Environment(\.horizontalSizeClass) private var horizontalSizeClass
+	@Environment(\.hgPageInset) private var pageInset
+	@State private var episodeGridWidth: CGFloat = 0
 
 	var body: some View {
-		VStack(spacing: 0) {
-			playerChrome
-			if let detail {
-				headerStrip(detail)
-				bodyPanel(detail)
-			} else if loading {
-				ScrollView { SkeletonDetailInfo() }
-			} else if !errorText.isEmpty {
-				StateBox(text: errorText) { Task { await load(force: true) } }
-			} else {
-				Spacer(minLength: 0)
-			}
+		GeometryReader { geo in
+			detailLayout(in: geo)
 		}
 		.background(HGTheme.bg.ignoresSafeArea())
+		.hgSizeClassLayout()
+		.safeAreaPadding(.bottom, 8)
 		.overlay(alignment: .bottom) {
 			if !toast.isEmpty {
 				Text(toast)
 					.font(.subheadline.weight(.medium))
 					.foregroundStyle(HGTheme.textPrimary)
-					.padding(.horizontal, 16)
+					.padding(.horizontal, pageInset)
 					.padding(.vertical, 12)
 					.background(HGTheme.surface.opacity(0.96), in: Capsule())
-					.padding(.bottom, 28)
+					.padding(.bottom, 12)
 					.transition(.move(edge: .bottom).combined(with: .opacity))
 					.accessibilityLabel(toast)
 			}
@@ -105,112 +100,170 @@ struct DetailView: View {
 		}
 	}
 
+	/// HIG Split views / Arrangement：内屏用系统 ArrangementView（自动避折缝）；外屏保持上下叠放。
+	@ViewBuilder
+	private func detailLayout(in geo: GeometryProxy) -> some View {
+		let wide = HGLayout.detailUsesSplit(
+			horizontal: horizontalSizeClass,
+			width: geo.size.width,
+			height: geo.size.height
+		)
+		if #available(iOS 27.1, *), wide {
+			ArrangementView {
+				playerChrome
+					.frame(maxWidth: .infinity, maxHeight: .infinity)
+			} secondary: {
+				detailBodyColumn
+					.frame(maxWidth: .infinity, maxHeight: .infinity)
+			}
+			.arrangementViewStyle(.split)
+		} else if wide {
+			let fold = HGLayout.activeDivisionWidth(in: geo)
+			let usable = max(geo.size.width - fold, 1)
+			let playerW = min(usable * 0.52, 640)
+			let playerH = HGLayout.detailPlayerHeight(width: playerW, containerHeight: geo.size.height, split: true)
+			HStack(spacing: fold > 0 ? fold : 0) {
+				playerChrome
+					.frame(width: playerW, height: min(playerH, geo.size.height))
+				detailBodyColumn
+					.frame(maxWidth: .infinity, maxHeight: .infinity)
+			}
+		} else {
+			let playerH = HGLayout.detailPlayerHeight(width: geo.size.width, containerHeight: geo.size.height, split: false)
+			VStack(spacing: 0) {
+				playerChrome
+					.frame(width: geo.size.width, height: playerH)
+				detailBodyColumn
+			}
+		}
+	}
+
+	@ViewBuilder
+	private var detailBodyColumn: some View {
+		VStack(spacing: 0) {
+			if let detail {
+				headerStrip(detail)
+				bodyPanel(detail)
+			} else if loading {
+				ScrollView { SkeletonDetailInfo() }
+			} else if !errorText.isEmpty {
+				StateBox(text: errorText) { Task { await load(force: true) } }
+			} else {
+				Spacer(minLength: 0)
+			}
+		}
+	}
+
 	// MARK: - Player（全屏交给系统控件；自定义只做集数提示与长按倍速）
 
 	private var playerChrome: some View {
-		ZStack {
-			Color.black
-			if let player {
-				HGPlayerContainer(
-					player: player,
-					holdSpeed: holdSpeed,
-					onHoldSpeedChanged: { boosting in
-						speedBoosting = boosting
-					},
-					onFullscreenChanged: { fullscreen in
-						fullscreenGate.isFullscreen = fullscreen
-					}
-				)
-			} else if let detail {
-				HGCoverImage(url: detail.cover, cornerRadius: 0, contentMode: .fill)
-					.overlay {
-						LinearGradient(
-							colors: [.clear, .black.opacity(0.55)],
-							startPoint: .center,
-							endPoint: .bottom
-						)
-					}
-					.overlay {
-						VStack(spacing: 10) {
-							if playLoading {
-								ProgressView().tint(HGTheme.accent)
-							} else {
-								Image(systemName: "play.circle.fill")
-									.font(.largeTitle)
-									.imageScale(.large)
-									.symbolRenderingMode(.hierarchical)
-									.foregroundStyle(.white)
-							}
-							Text(playTip)
-								.font(.caption.weight(.medium))
-								.foregroundStyle(.white.opacity(0.9))
-								.padding(.horizontal, 12)
-								.padding(.vertical, 6)
-								.background(.black.opacity(0.4), in: Capsule())
+		GeometryReader { geo in
+			let edge = HGLayout.asymmetricInsets(
+				base: 12,
+				safeLeading: geo.safeAreaInsets.leading,
+				safeTrailing: geo.safeAreaInsets.trailing
+			)
+			let topPad = 8 + HGLayout.occlusionTopInset(in: geo)
+			ZStack {
+				Color.black
+				if let player {
+					HGPlayerContainer(
+						player: player,
+						holdSpeed: holdSpeed,
+						onHoldSpeedChanged: { boosting in
+							speedBoosting = boosting
+						},
+						onFullscreenChanged: { fullscreen in
+							fullscreenGate.isFullscreen = fullscreen
 						}
-					}
-			} else {
-				ProgressView().tint(HGTheme.accent)
-			}
+					)
+				} else if let detail {
+					HGCoverImage(url: detail.cover, cornerRadius: 0, contentMode: .fill)
+						.overlay {
+							LinearGradient(
+								colors: [.clear, .black.opacity(0.55)],
+								startPoint: .center,
+								endPoint: .bottom
+							)
+						}
+						.overlay {
+							VStack(spacing: 10) {
+								if playLoading {
+									ProgressView().tint(HGTheme.accent)
+								} else {
+									Image(systemName: "play.circle.fill")
+										.font(.largeTitle)
+										.imageScale(.large)
+										.symbolRenderingMode(.hierarchical)
+										.foregroundStyle(.white)
+								}
+								Text(playTip)
+									.font(.caption.weight(.medium))
+									.foregroundStyle(.white.opacity(0.9))
+									.padding(.horizontal, 12)
+									.padding(.vertical, 6)
+									.background(.black.opacity(0.4), in: Capsule())
+							}
+						}
+				} else {
+					ProgressView().tint(HGTheme.accent)
+				}
 
-			VStack {
-				HStack(spacing: 8) {
-					Spacer(minLength: 0)
-					Text("第 \(currentEp) 集")
-						.font(.caption.weight(.semibold))
-						.foregroundStyle(.white)
-						.padding(.horizontal, 10)
-						.padding(.vertical, 6)
-						.background(.black.opacity(0.45), in: Capsule())
+				VStack {
+					HStack(spacing: 8) {
+						Spacer(minLength: 0)
+						Text("第 \(currentEp) 集")
+							.font(.caption.weight(.semibold))
+							.foregroundStyle(.white)
+							.padding(.horizontal, 10)
+							.padding(.vertical, 6)
+							.background(.black.opacity(0.45), in: Capsule())
 
-					if player != nil {
-						Menu {
-							ForEach([1.5, 2.0, 2.5, 3.0], id: \.self) { speed in
-								Button {
-									holdSpeed = Float(speed)
-									flashToast("长按倍速：\(String(format: "%.1f", speed))x")
-								} label: {
-									HStack {
-										Text("\(String(format: "%.1f", speed))x")
-										if abs(Double(holdSpeed) - speed) < 0.01 {
-											Image(systemName: "checkmark")
-										}
+						if player != nil {
+							Menu {
+								ForEach([1.5, 2.0, 2.5, 3.0], id: \.self) { speed in
+									Button {
+										holdSpeed = Float(speed)
+										flashToast("长按倍速：\(String(format: "%.1f", speed))x")
+									} label: {
+										Label("\(String(format: "%.1f", speed))x", systemImage: "gauge.with.dots.needle.67percent")
 									}
 								}
+							} label: {
+								Image(systemName: "gauge.with.dots.needle.67percent")
+									.font(.body.weight(.semibold))
+									.foregroundStyle(.white)
+									.frame(width: 44, height: 44)
+									.background(.black.opacity(0.45), in: Circle())
 							}
-						} label: {
-							Image(systemName: "gauge.with.dots.needle.67percent")
-								.font(.body.weight(.semibold))
-								.foregroundStyle(.white)
-								.frame(width: 44, height: 44)
-								.background(.black.opacity(0.45), in: Circle())
+							.accessibilityLabel("设置长按倍速")
 						}
-						.accessibilityLabel("设置长按倍速")
+					}
+					.padding(.leading, edge.leading)
+					.padding(.trailing, edge.trailing)
+					.padding(.top, topPad)
+
+					Spacer(minLength: 0)
+						.allowsHitTesting(false)
+
+					if speedBoosting {
+						Text("\(String(format: "%.1f", holdSpeed))x 倍速播放中 · 松手恢复")
+							.font(.subheadline.weight(.bold))
+							.foregroundStyle(.black)
+							.padding(.horizontal, 14)
+							.padding(.vertical, 8)
+							.background(HGTheme.accent, in: Capsule())
+							.padding(.bottom, 12 + geo.safeAreaInsets.bottom)
+							.transition(.scale.combined(with: .opacity))
+							.allowsHitTesting(false)
 					}
 				}
-				.padding(.horizontal, 12)
-				.padding(.top, 8)
-
-				Spacer(minLength: 0)
-					.allowsHitTesting(false)
-
-				if speedBoosting {
-					Text("\(String(format: "%.1f", holdSpeed))x 倍速播放中 · 松手恢复")
-						.font(.subheadline.weight(.bold))
-						.foregroundStyle(.black)
-						.padding(.horizontal, 14)
-						.padding(.vertical, 8)
-						.background(HGTheme.accent, in: Capsule())
-						.padding(.bottom, 12)
-						.transition(.scale.combined(with: .opacity))
-						.allowsHitTesting(false)
-				}
+				.animation(.snappy, value: speedBoosting)
 			}
-			.animation(.snappy, value: speedBoosting)
 		}
-		.frame(maxWidth: .infinity)
-		.aspectRatio(16 / 9, contentMode: .fit)
+		.frame(maxWidth: .infinity, maxHeight: .infinity)
 		.background(Color.black)
+		.clipped()
 	}
 
 	// MARK: - Header / Tabs（对齐安卓 header-strip + body-tabs）
@@ -263,7 +316,7 @@ struct DetailView: View {
 			}
 			.padding(.top, 4)
 		}
-		.padding(.horizontal, 16)
+		.padding(.horizontal, pageInset)
 		.padding(.top, 12)
 		.background(HGTheme.bg)
 		.overlay(alignment: .bottom) {
@@ -430,12 +483,12 @@ struct DetailView: View {
 					.disabled(d.authorId <= 0)
 				}
 			}
-			.padding(.horizontal, 16)
+			.padding(.horizontal, pageInset)
 			.padding(.top, 12)
 
 			if !d.tags.isEmpty {
 				DetailTagWrap(tags: Array(d.tags.prefix(12)))
-					.padding(.horizontal, 16)
+					.padding(.horizontal, pageInset)
 					.padding(.top, 12)
 			}
 
@@ -444,7 +497,7 @@ struct DetailView: View {
 					.tint(HGTheme.accent)
 					.font(.caption)
 					.foregroundStyle(HGTheme.textSecondary)
-					.padding(.horizontal, 16)
+					.padding(.horizontal, pageInset)
 					.padding(.top, 12)
 					.onChange(of: useHEVC) { _, _ in
 						Task { await replayCurrent() }
@@ -468,7 +521,7 @@ struct DetailView: View {
 						.frame(minHeight: 32, alignment: .leading)
 					}
 				}
-				.padding(.horizontal, 16)
+				.padding(.horizontal, pageInset)
 				.padding(.top, 12)
 			}
 
@@ -477,7 +530,7 @@ struct DetailView: View {
 					Text("相关推荐")
 						.font(.headline)
 						.foregroundStyle(HGTheme.textPrimary)
-						.padding(.horizontal, 16)
+						.padding(.horizontal, pageInset)
 					relatedStrip
 				}
 				.padding(.top, 16)
@@ -498,11 +551,12 @@ struct DetailView: View {
 					.font(.subheadline.weight(.semibold))
 					.foregroundStyle(HGTheme.accent)
 			}
-			.padding(.horizontal, 16)
+			.padding(.horizontal, pageInset)
 			.padding(.top, 12)
 
+			// Duo：宽屏偶数列，窄屏 adaptive（避免 GeometryReader 在 ScrollView 里撑高）
 			LazyVGrid(
-				columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 6),
+				columns: episodeColumns(forWidth: episodeGridWidth),
 				spacing: 8
 			) {
 				ForEach(d.episodes) { ep in
@@ -541,8 +595,19 @@ struct DetailView: View {
 					.accessibilityLabel(ep.locked ? "第\(ep.epNum)集已锁定" : "第\(ep.epNum)集")
 				}
 			}
-			.padding(.horizontal, 16)
+			.padding(.horizontal, pageInset)
+			.onGeometryChange(for: CGFloat.self, of: { $0.size.width }) { _, w in
+				if abs(w - episodeGridWidth) > 0.5 { episodeGridWidth = w }
+			}
 		}
+	}
+
+	private func episodeColumns(forWidth width: CGFloat) -> [GridItem] {
+		let usable = max(width - pageInset * 2, 1)
+		if horizontalSizeClass == .regular || usable >= 520 {
+			return HGLayout.episodeColumns(width: usable)
+		}
+		return HGLayout.adaptiveEpisodeGrid
 	}
 
 	// MARK: - Comments / Related
@@ -552,7 +617,7 @@ struct DetailView: View {
 			Text("第 \(currentEp) 集评论")
 				.font(.caption)
 				.foregroundStyle(HGTheme.textMuted)
-				.padding(.horizontal, 16)
+				.padding(.horizontal, pageInset)
 				.padding(.top, 12)
 				.padding(.bottom, 4)
 
@@ -582,7 +647,7 @@ struct DetailView: View {
 								.font(.caption2)
 								.foregroundStyle(HGTheme.textMuted)
 						}
-						.padding(.horizontal, 16)
+						.padding(.horizontal, pageInset)
 						.padding(.vertical, 12)
 						.onAppear {
 							if index >= comments.count - 3 {
@@ -590,7 +655,7 @@ struct DetailView: View {
 							}
 						}
 						if index < comments.count - 1 {
-							Divider().background(HGTheme.glassStroke).padding(.leading, 16)
+							Divider().background(HGTheme.glassStroke).padding(.leading, pageInset)
 						}
 					}
 					if commentsLoadingMore {
@@ -629,7 +694,7 @@ struct DetailView: View {
 			}
 			.buttonStyle(.plain)
 		}
-		.padding(.horizontal, 16)
+		.padding(.horizontal, pageInset)
 		.padding(.top, 8)
 		.padding(.bottom, 10)
 		.background(HGTheme.bg)
@@ -645,12 +710,12 @@ struct DetailView: View {
 			HStack(alignment: .top, spacing: 12) {
 				ForEach(related) { item in
 					NavigationLink(value: AppRoute.detail(item.id, preferEp: 0)) {
-						VideoPosterCard(item: item, width: 110)
+						VideoPosterCard(item: item)
 					}
 					.buttonStyle(.plain)
 				}
 			}
-			.padding(.horizontal, 16)
+			.padding(.horizontal, pageInset)
 		}
 	}
 

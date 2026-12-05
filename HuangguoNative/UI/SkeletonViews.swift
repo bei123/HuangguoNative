@@ -30,27 +30,26 @@ struct SkeletonPosterCard: View {
 
 struct SkeletonPosterGrid: View {
 	var count: Int = 9
+	@Environment(\.hgPageInset) private var pageInset
 
 	var body: some View {
 		LazyVGrid(
-			columns: [
-				GridItem(.flexible(), spacing: 10, alignment: .top),
-				GridItem(.flexible(), spacing: 10, alignment: .top),
-				GridItem(.flexible(), spacing: 10, alignment: .top)
-			],
+			columns: HGLayout.adaptivePosterGrid,
 			spacing: 14
 		) {
 			ForEach(0..<count, id: \.self) { _ in
 				SkeletonPosterCard()
 			}
 		}
-		.padding(.horizontal, 16)
+		.padding(.horizontal, pageInset)
 		.padding(.top, 8)
 		.accessibilityLabel("正在加载")
 	}
 }
 
 struct SkeletonRowCard: View {
+	@Environment(\.hgPageInset) private var pageInset
+
 	var body: some View {
 		HStack(spacing: 12) {
 			RoundedRectangle(cornerRadius: 8, style: .continuous)
@@ -68,7 +67,7 @@ struct SkeletonRowCard: View {
 			}
 			Spacer(minLength: 0)
 		}
-		.padding(.horizontal, 16)
+		.padding(.horizontal, pageInset)
 		.padding(.vertical, 6)
 		.redacted(reason: .placeholder)
 		.accessibilityHidden(true)
@@ -90,12 +89,15 @@ struct SkeletonRowList: View {
 }
 
 struct SkeletonHomeBlocks: View {
+	@Environment(\.hgPageInset) private var pageInset
+	@Environment(\.hgPosterStripWidth) private var posterWidth
+
 	var body: some View {
 		VStack(alignment: .leading, spacing: 16) {
 			RoundedRectangle(cornerRadius: 12, style: .continuous)
 				.fill(HGTheme.surface)
 				.frame(height: 44)
-				.padding(.horizontal, 16)
+				.padding(.horizontal, pageInset)
 			ScrollView(.horizontal, showsIndicators: false) {
 				HStack(spacing: 12) {
 					ForEach(0..<3, id: \.self) { _ in
@@ -104,19 +106,19 @@ struct SkeletonHomeBlocks: View {
 							.frame(width: 280, height: 150)
 					}
 				}
-				.padding(.horizontal, 16)
+				.padding(.horizontal, pageInset)
 			}
 			Text("精选")
 				.font(.title3.weight(.bold))
-				.padding(.horizontal, 16)
+				.padding(.horizontal, pageInset)
 			ScrollView(.horizontal, showsIndicators: false) {
 				HStack(spacing: 12) {
 					ForEach(0..<4, id: \.self) { _ in
 						SkeletonPosterCard()
-							.frame(width: 110)
+							.frame(width: posterWidth)
 					}
 				}
-				.padding(.horizontal, 16)
+				.padding(.horizontal, pageInset)
 			}
 		}
 		.padding(.top, 12)
@@ -126,6 +128,8 @@ struct SkeletonHomeBlocks: View {
 }
 
 struct SkeletonDetailInfo: View {
+	@Environment(\.hgPageInset) private var pageInset
+
 	var body: some View {
 		VStack(alignment: .leading, spacing: 12) {
 			RoundedRectangle(cornerRadius: 8, style: .continuous)
@@ -139,7 +143,7 @@ struct SkeletonDetailInfo: View {
 				.font(.body)
 				.lineLimit(3)
 		}
-		.padding(16)
+		.padding(pageInset)
 		.redacted(reason: .placeholder)
 		.accessibilityLabel("正在加载详情")
 	}
@@ -147,6 +151,7 @@ struct SkeletonDetailInfo: View {
 
 struct SkeletonMessageRows: View {
 	var count: Int = 5
+	@Environment(\.hgPageInset) private var pageInset
 
 	var body: some View {
 		VStack(spacing: 10) {
@@ -162,7 +167,7 @@ struct SkeletonMessageRows: View {
 				.frame(maxWidth: .infinity, alignment: .leading)
 				.padding(14)
 				.background(HGTheme.surface, in: RoundedRectangle(cornerRadius: 12))
-				.padding(.horizontal, 16)
+				.padding(.horizontal, pageInset)
 			}
 		}
 		.padding(.top, 8)

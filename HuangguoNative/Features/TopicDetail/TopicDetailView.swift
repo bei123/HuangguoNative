@@ -2,6 +2,8 @@ import SwiftUI
 import UIKit
 
 struct TopicDetailView: View {
+	@Environment(\.hgPageInset) private var pageInset
+	@Environment(\.horizontalSizeClass) private var horizontalSizeClass
 	@Binding var path: NavigationPath
 	let slug: String
 
@@ -20,7 +22,7 @@ struct TopicDetailView: View {
 				VStack(alignment: .leading, spacing: 0) {
 					hero(detail.topic)
 					header(detail.topic)
-					Divider().background(HGTheme.glassStroke).padding(.horizontal, 16)
+					Divider().background(HGTheme.glassStroke).padding(.horizontal, pageInset)
 
 					SectionHeader(title: "收录作品")
 					videoList
@@ -57,8 +59,9 @@ struct TopicDetailView: View {
 			ZStack(alignment: .bottomTrailing) {
 				HGCoverImage(url: topic.cover, cornerRadius: 0)
 					.frame(maxWidth: .infinity)
-					.frame(height: 200)
+					.frame(height: horizontalSizeClass == .regular ? 260 : 200)
 					.clipped()
+					.hgBackgroundExtension()
 				Image(systemName: "arrow.up.left.and.arrow.down.right")
 					.font(.caption.weight(.semibold))
 					.foregroundStyle(.white)
@@ -106,7 +109,7 @@ struct TopicDetailView: View {
 				.contentShape(Rectangle())
 			}
 		}
-		.padding(16)
+		.padding(pageInset)
 	}
 
 	private var videoList: some View {
@@ -125,7 +128,7 @@ struct TopicDetailView: View {
 						path.append(AppRoute.detail(item.id, preferEp: 0))
 					} label: {
 						VideoRowCard(item: item)
-							.padding(.horizontal, 16)
+							.padding(.horizontal, pageInset)
 							.padding(.vertical, 8)
 					}
 					.buttonStyle(.plain)
@@ -133,7 +136,7 @@ struct TopicDetailView: View {
 					if index < videos.count - 1 {
 						Divider()
 							.background(HGTheme.glassStroke)
-							.padding(.leading, 16 + 84 + 12)
+							.padding(.leading, pageInset + 84 + 12)
 					}
 				}
 				InfiniteScrollFooter(hasMore: page <= pages, loading: loading) {
@@ -144,7 +147,9 @@ struct TopicDetailView: View {
 	}
 
 	private func relatedStrip(_ topics: [TopicLite]) -> some View {
-		ScrollView(.horizontal, showsIndicators: false) {
+		let w = HGLayout.topicStripWidth(horizontalSizeClass)
+		let h = w * 98.0 / 148.0
+		return ScrollView(.horizontal, showsIndicators: false) {
 			HStack(alignment: .top, spacing: 12) {
 				ForEach(topics) { t in
 					Button {
@@ -152,14 +157,14 @@ struct TopicDetailView: View {
 					} label: {
 						VStack(alignment: .leading, spacing: 8) {
 							HGCoverImage(url: t.cover, cornerRadius: 12)
-								.frame(width: 148, height: 98)
+								.frame(width: w, height: h)
 								.clipped()
 							Text(t.title)
 								.font(.caption.weight(.semibold))
 								.foregroundStyle(HGTheme.textPrimary)
 								.lineLimit(2)
 								.frame(
-									width: 148,
+									width: w,
 									height: UIFont.preferredFont(forTextStyle: .caption1).lineHeight * 2,
 									alignment: .topLeading
 								)
@@ -172,7 +177,7 @@ struct TopicDetailView: View {
 					.accessibilityLabel(t.title)
 				}
 			}
-			.padding(.horizontal, 16)
+			.padding(.horizontal, pageInset)
 		}
 	}
 

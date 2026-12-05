@@ -1,6 +1,7 @@
 import SwiftUI
 
 struct FeedView: View {
+	@Environment(\.hgPageInset) private var pageInset
 	@Binding var path: NavigationPath
 	@State private var kind = "recommend"
 	@State private var items: [VideoCard] = []
@@ -17,7 +18,7 @@ struct FeedView: View {
 				chip("关注", "following")
 				Spacer()
 			}
-			.padding(.horizontal, 16)
+			.padding(.horizontal, pageInset)
 			.padding(.vertical, 8)
 
 			ScrollView {
@@ -31,7 +32,7 @@ struct FeedView: View {
 					LazyVStack(spacing: 4) {
 						ForEach(items) { item in
 							Button { path.append(AppRoute.detail(item.id, preferEp: 0)) } label: {
-								VideoRowCard(item: item).padding(.horizontal, 16)
+								VideoRowCard(item: item).padding(.horizontal, pageInset)
 							}
 							.buttonStyle(.plain)
 						}
@@ -116,6 +117,7 @@ struct MoreView: View {
 }
 
 struct OriginalListView: View {
+	@Environment(\.hgPageInset) private var pageInset
 	@Binding var path: NavigationPath
 	@State private var items: [VideoCard] = []
 	@State private var page = 1
@@ -139,7 +141,7 @@ struct OriginalListView: View {
 				LazyVStack(spacing: 4) {
 					ForEach(items) { item in
 						Button { path.append(AppRoute.detail(item.id, preferEp: 0)) } label: {
-							VideoRowCard(item: item).padding(.horizontal, 16)
+							VideoRowCard(item: item).padding(.horizontal, pageInset)
 						}
 						.buttonStyle(.plain)
 					}
@@ -170,6 +172,7 @@ struct OriginalListView: View {
 }
 
 struct SortListView: View {
+	@Environment(\.hgPageInset) private var pageInset
 	@Binding var path: NavigationPath
 	let route: String
 	@State private var items: [VideoCard] = []
@@ -188,7 +191,7 @@ struct SortListView: View {
 				LazyVStack(spacing: 4) {
 					ForEach(items) { item in
 						Button { path.append(AppRoute.detail(item.id, preferEp: 0)) } label: {
-							VideoRowCard(item: item).padding(.horizontal, 16)
+							VideoRowCard(item: item).padding(.horizontal, pageInset)
 						}
 						.buttonStyle(.plain)
 					}

@@ -1,6 +1,7 @@
 import SwiftUI
 
 struct MineView: View {
+	@Environment(\.hgPageInset) private var pageInset
 	@Binding var path: NavigationPath
 	private let session = SessionStore.shared
 	@State private var unread = 0
@@ -68,7 +69,7 @@ struct MineView: View {
 								.foregroundStyle(HGTheme.textMuted)
 								.accessibilityHidden(true)
 						}
-						.padding(.horizontal, 16)
+						.padding(.horizontal, pageInset)
 						.frame(minHeight: 52)
 						.contentShape(Rectangle())
 					}
@@ -165,7 +166,7 @@ struct MineView: View {
 					.foregroundStyle(HGTheme.textMuted)
 					.accessibilityHidden(true)
 			}
-			.padding(.horizontal, 16)
+			.padding(.horizontal, pageInset)
 			.frame(minHeight: 52)
 			.contentShape(Rectangle())
 		}

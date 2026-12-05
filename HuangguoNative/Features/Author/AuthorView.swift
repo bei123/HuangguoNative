@@ -1,6 +1,7 @@
 import SwiftUI
 
 struct AuthorView: View {
+	@Environment(\.hgPageInset) private var pageInset
 	@Binding var path: NavigationPath
 	let userId: Int
 
@@ -39,17 +40,17 @@ struct AuthorView: View {
 							.frame(minHeight: 44)
 						}
 					}
-					.padding(.horizontal, 16)
+					.padding(.horizontal, pageInset)
 
 					Text("作品 \(profile.videoCount) · 粉丝 \(profile.followers) · 获赞 \(profile.likeCount)")
 						.font(.caption)
 						.foregroundStyle(HGTheme.textMuted)
-						.padding(.horizontal, 16)
+						.padding(.horizontal, pageInset)
 
 					LazyVStack(spacing: 4) {
 						ForEach(videos) { item in
 							Button { path.append(AppRoute.detail(item.id, preferEp: 0)) } label: {
-								VideoRowCard(item: item).padding(.horizontal, 16)
+								VideoRowCard(item: item).padding(.horizontal, pageInset)
 							}
 							.buttonStyle(.plain)
 						}

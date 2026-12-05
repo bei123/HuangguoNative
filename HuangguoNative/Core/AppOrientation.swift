@@ -1,14 +1,15 @@
 import UIKit
 import AVFoundation
 
-/// 默认竖屏；播放器全屏时按片源比例放开/强制横屏（对齐安卓 detail setPageStyle landscape）
+/// Duo / 可伸缩：日常放开方向（布局跟容器走）；全屏再按片源偏好横屏
 enum AppOrientation {
-	private(set) static var mask: UIInterfaceOrientationMask = .portrait
+	/// 默认允许除倒立外的方向，避免折叠机被锁死竖屏
+	private(set) static var mask: UIInterfaceOrientationMask = .allButUpsideDown
 
 	@MainActor
-	static func lockPortrait() {
-		mask = .portrait
-		request(.portrait)
+	static func unlockBrowsing() {
+		mask = .allButUpsideDown
+		request(.allButUpsideDown)
 	}
 
 	/// - Parameter preferLandscape: 横视频进全屏时主动转到横屏
@@ -20,25 +21,17 @@ enum AppOrientation {
 
 	@MainActor
 	static func exitPlayerFullscreen() {
-		mask = .portrait
-		request(.portrait)
+		// 退出全屏不强制竖屏，半折 / 内屏横持可保持当前姿势
+		unlockBrowsing()
 	}
 
 	/// 根据当前 AVPlayer 画面比例判断是否横视频；未知时按横屏（详情全屏对齐安卓）
+	/// 只用 `presentationSize`，避免弃用的 `naturalSize` / `preferredTransform`
 	static func isLandscapeContent(_ player: AVPlayer?) -> Bool {
 		guard let item = player?.currentItem else { return true }
 		let presented = item.presentationSize
-		if presented.width > 1, presented.height > 1 {
-			return presented.width >= presented.height
-		}
-		for track in item.tracks {
-			guard let assetTrack = track.assetTrack else { continue }
-			let raw = assetTrack.naturalSize
-			guard raw.width > 1, raw.height > 1 else { continue }
-			let rect = CGRect(origin: .zero, size: raw).applying(assetTrack.preferredTransform)
-			return abs(rect.width) >= abs(rect.height)
-		}
-		return true
+		guard presented.width > 1, presented.height > 1 else { return true }
+		return presented.width >= presented.height
 	}
 
 	@MainActor
@@ -47,9 +40,7 @@ enum AppOrientation {
 		let scene = scenes.first(where: { $0.activationState == .foregroundActive }) ?? scenes.first
 		guard let scene else { return }
 
-		if #available(iOS 16.0, *) {
-			scene.requestGeometryUpdate(.iOS(interfaceOrientations: orientations)) { _ in }
-		}
+		scene.requestGeometryUpdate(.iOS(interfaceOrientations: orientations)) { _ in }
 		for window in scene.windows {
 			window.rootViewController?.setNeedsUpdateOfSupportedInterfaceOrientations()
 		}

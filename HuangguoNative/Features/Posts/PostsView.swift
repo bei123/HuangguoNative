@@ -2,6 +2,7 @@ import SwiftUI
 import UIKit
 
 struct PostsView: View {
+	@Environment(\.hgPageInset) private var pageInset
 	@Binding var path: NavigationPath
 	@State private var categories: [CategoryItem] = []
 	@State private var selected: CategoryItem?
@@ -28,7 +29,7 @@ struct PostsView: View {
 								path.append(AppRoute.postDetail(post.id))
 							} label: {
 								PostListRow(post: post)
-									.padding(.horizontal, 16)
+									.padding(.horizontal, pageInset)
 									.padding(.vertical, 14)
 							}
 							.buttonStyle(.plain)
@@ -37,7 +38,7 @@ struct PostsView: View {
 							if index < items.count - 1 {
 								Divider()
 									.background(HGTheme.glassStroke)
-									.padding(.leading, 16 + 112 + 14)
+									.padding(.leading, pageInset + 112 + 14)
 							}
 						}
 						InfiniteScrollFooter(hasMore: page <= pages, loading: loading) {
@@ -79,7 +80,7 @@ struct PostsView: View {
 						.frame(minHeight: 44)
 					}
 				}
-				.padding(.horizontal, 16)
+				.padding(.horizontal, pageInset)
 			}
 			.padding(.top, 4)
 			.padding(.bottom, 8)

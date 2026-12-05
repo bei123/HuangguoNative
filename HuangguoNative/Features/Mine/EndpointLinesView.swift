@@ -2,6 +2,7 @@ import SwiftUI
 
 /// 线路测速与手动切换
 struct EndpointLinesView: View {
+	@Environment(\.hgPageInset) private var pageInset
 	@State private var current = EndpointRouter.currentHost
 	@State private var lines: [EndpointLine] = []
 	@State private var probing = false
@@ -84,7 +85,7 @@ struct EndpointLinesView: View {
 					if probing {
 						ProgressView()
 					} else {
-						Text("重新测速")
+						Label("重新测速", systemImage: "gauge.with.needle")
 					}
 				}
 				.disabled(probing)
@@ -110,7 +111,7 @@ struct EndpointLinesView: View {
 				.buttonStyle(.borderedProminent)
 				.tint(HGTheme.accent)
 				.disabled(probing)
-				.padding(.horizontal, 16)
+				.padding(.horizontal, pageInset)
 				.padding(.bottom, 8)
 			}
 			.background(.ultraThinMaterial)

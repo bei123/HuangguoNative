@@ -1,6 +1,7 @@
 import SwiftUI
 
 struct SearchView: View {
+	@Environment(\.hgPageInset) private var pageInset
 	@Binding var path: NavigationPath
 
 	@State private var keyword = ""
@@ -18,7 +19,7 @@ struct SearchView: View {
 	var body: some View {
 		VStack(spacing: 0) {
 			searchBar
-				.padding(.horizontal, 16)
+				.padding(.horizontal, pageInset)
 				.padding(.vertical, 10)
 			if !suggests.isEmpty && !didSearch {
 				ScrollView(.horizontal, showsIndicators: false) {
@@ -36,7 +37,7 @@ struct SearchView: View {
 							.frame(minHeight: 44)
 						}
 					}
-					.padding(.horizontal, 16)
+					.padding(.horizontal, pageInset)
 				}
 			}
 			content
@@ -136,7 +137,10 @@ struct SearchView: View {
 						.padding(.top, 40)
 				} else {
 					SectionHeader(title: "热搜")
-					LazyVGrid(columns: [GridItem(.adaptive(minimum: 88), spacing: 10)], spacing: 10) {
+					LazyVGrid(
+						columns: [GridItem(.adaptive(minimum: 88, maximum: 160), spacing: 10)],
+						spacing: 10
+					) {
 						ForEach(hotWords, id: \.self) { w in
 							Button(w) {
 								keyword = w
@@ -149,7 +153,7 @@ struct SearchView: View {
 							.buttonStyle(.plain)
 						}
 					}
-					.padding(.horizontal, 16)
+					.padding(.horizontal, pageInset)
 				}
 			}
 			.scrollDismissesKeyboard(.interactively)
@@ -173,7 +177,7 @@ struct SearchView: View {
 					SectionHeader(title: "「\(lastQuery)」的结果")
 					ForEach(items) { item in
 						Button { path.append(AppRoute.detail(item.id, preferEp: 0)) } label: {
-							VideoRowCard(item: item).padding(.horizontal, 16)
+							VideoRowCard(item: item).padding(.horizontal, pageInset)
 						}
 						.buttonStyle(.plain)
 					}

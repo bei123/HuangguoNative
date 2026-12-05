@@ -1,6 +1,7 @@
 import SwiftUI
 
 struct PostDetailView: View {
+	@Environment(\.hgPageInset) private var pageInset
 	@Binding var path: NavigationPath
 	let postId: String
 
@@ -16,10 +17,10 @@ struct PostDetailView: View {
 				VStack(alignment: .leading, spacing: 0) {
 					hero(detail)
 					articleHeader(detail)
-					Divider().background(HGTheme.glassStroke).padding(.horizontal, 16)
+					Divider().background(HGTheme.glassStroke).padding(.horizontal, pageInset)
 					articleBody
 						.padding(.top, 18)
-						.padding(.horizontal, 16)
+						.padding(.horizontal, pageInset)
 						.padding(.bottom, 40)
 				}
 			} else if loading {

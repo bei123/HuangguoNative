@@ -27,10 +27,8 @@ struct RootTabView: View {
 			}
 		}
 		.tint(HGTheme.accent)
-		#if !HG_NO_LIQUID_GLASS
-		// 刷剧全屏分页：禁止 Tab 栏随滚动收起，避免可视高度变大后露出下一条
-		.tabBarMinimizeBehavior(tab == .shorts ? .never : .onScrollDown)
-		#endif
+		.hgSizeClassLayout()
+		.modifier(HGTabBarImmerseModifier(shortsActive: tab == .shorts))
 	}
 
 	@ViewBuilder

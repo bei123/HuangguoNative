@@ -2,12 +2,17 @@ import SwiftUI
 import UIKit
 
 struct TopicsView: View {
+	@Environment(\.hgPageInset) private var pageInset
+	@Environment(\.horizontalSizeClass) private var horizontalSizeClass
 	@Binding var path: NavigationPath
 	@State private var items: [TopicLite] = []
 	@State private var page = 1
 	@State private var pages = 1
 	@State private var loading = true
 	@State private var errorText = ""
+
+	private var thumbW: CGFloat { HGLayout.listThumbWidth(horizontalSizeClass) }
+	private var thumbH: CGFloat { thumbW * 72.0 / 128.0 }
 
 	var body: some View {
 		ScrollView {
@@ -24,7 +29,7 @@ struct TopicsView: View {
 							path.append(AppRoute.topicDetail(first.slug))
 						} label: {
 							TopicFeatureCard(topic: first)
-								.padding(.horizontal, 16)
+								.padding(.horizontal, pageInset)
 								.padding(.top, 12)
 								.padding(.bottom, 8)
 						}
@@ -36,8 +41,8 @@ struct TopicsView: View {
 						Button {
 							path.append(AppRoute.topicDetail(topic.slug))
 						} label: {
-							TopicListRow(topic: topic)
-								.padding(.horizontal, 16)
+							TopicListRow(topic: topic, thumbWidth: thumbW, thumbHeight: thumbH)
+								.padding(.horizontal, pageInset)
 								.padding(.vertical, 14)
 						}
 						.buttonStyle(.plain)
@@ -46,7 +51,7 @@ struct TopicsView: View {
 						if index < items.count - 2 {
 							Divider()
 								.background(HGTheme.glassStroke)
-								.padding(.leading, 16 + 128 + 14)
+								.padding(.leading, pageInset + thumbW + 14)
 						}
 					}
 
@@ -120,6 +125,7 @@ private struct TopicFeatureCard: View {
 			.aspectRatio(16.0 / 9.0, contentMode: .fit)
 			.frame(maxWidth: .infinity)
 			.clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+			.hgBackgroundExtension()
 
 			if !topic.intro.isEmpty {
 				Text(topic.intro)
@@ -135,11 +141,13 @@ private struct TopicFeatureCard: View {
 
 private struct TopicListRow: View {
 	let topic: TopicLite
+	var thumbWidth: CGFloat = 128
+	var thumbHeight: CGFloat = 72
 
 	var body: some View {
 		HStack(alignment: .top, spacing: 14) {
 			HGCoverImage(url: topic.cover, cornerRadius: 12, contentMode: .fill)
-				.frame(width: 128, height: 72) // 16:9
+				.frame(width: thumbWidth, height: thumbHeight)
 				.clipped()
 
 			VStack(alignment: .leading, spacing: 8) {

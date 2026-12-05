@@ -47,33 +47,43 @@ struct HGImageLightbox: View {
 				.ignoresSafeArea()
 			}
 
-			VStack {
-				HStack {
-					if urls.count > 1 {
-						Text("\(index + 1) / \(urls.count)")
-							.font(.subheadline.weight(.semibold))
-							.foregroundStyle(.white.opacity(0.9))
-							.padding(.horizontal, 12)
-							.padding(.vertical, 8)
-							.background(.ultraThinMaterial, in: Capsule())
+			GeometryReader { geo in
+				let edge = HGLayout.asymmetricInsets(
+					base: 16,
+					safeLeading: geo.safeAreaInsets.leading,
+					safeTrailing: geo.safeAreaInsets.trailing
+				)
+				let topPad = 8 + max(geo.safeAreaInsets.top, HGLayout.occlusionTopInset(in: geo))
+				VStack {
+					HStack {
+						if urls.count > 1 {
+							Text("\(index + 1) / \(urls.count)")
+								.font(.subheadline.weight(.semibold))
+								.foregroundStyle(.white.opacity(0.9))
+								.padding(.horizontal, 12)
+								.padding(.vertical, 8)
+								.background(.ultraThinMaterial, in: Capsule())
+						}
+						Spacer()
+						Button {
+							dismiss()
+						} label: {
+							Image(systemName: "xmark")
+								.font(.body.weight(.semibold))
+								.foregroundStyle(.white)
+								.frame(width: 44, height: 44)
+								.background(.ultraThinMaterial, in: Circle())
+						}
+						.buttonStyle(.plain)
+						.accessibilityLabel("关闭")
 					}
+					.padding(.leading, edge.leading)
+					.padding(.trailing, edge.trailing)
+					.padding(.top, topPad)
 					Spacer()
-					Button {
-						dismiss()
-					} label: {
-						Image(systemName: "xmark")
-							.font(.body.weight(.semibold))
-							.foregroundStyle(.white)
-							.frame(width: 44, height: 44)
-							.background(.ultraThinMaterial, in: Circle())
-					}
-					.buttonStyle(.plain)
-					.accessibilityLabel("关闭")
 				}
-				.padding(.horizontal, 16)
-				.padding(.top, 8)
-				Spacer()
 			}
+			.allowsHitTesting(true)
 		}
 		.statusBarHidden(true)
 	}
