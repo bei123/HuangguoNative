@@ -1,6 +1,6 @@
 # 黄果 · HuangguoNative
 
-iOS 上的黄果短剧原生客户端（SwiftUI）。浏览、搜索、刷剧、播放，登录后可点赞 / 收藏 / 评论。面向 **iOS 26+**，并适配 **iPhone Duo**（折叠、竖栏、折缝）。
+iOS 上的黄果短剧原生客户端（SwiftUI）。浏览、搜索、刷剧、播放，登录后可点赞 / 收藏 / 评论。面向 **iOS 26+**，并适配 **iPhone Duo**（折叠、竖栏、折缝）。CI 用 Xcode 26 打未签名 IPA。
 
 [![Release](https://img.shields.io/github/v/release/bei123/HuangguoNative?style=flat-square&label=release)](https://github.com/bei123/HuangguoNative/releases/latest)
 [![Downloads](https://img.shields.io/github/downloads/bei123/HuangguoNative/total?style=flat-square&logo=github)](https://github.com/bei123/HuangguoNative/releases)

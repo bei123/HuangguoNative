@@ -26,14 +26,17 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v5
 
-      - name: Select Xcode
+      - name: Select Xcode 26
+        uses: maxim-lobanov/setup-xcode@v1
+        with:
+          # macos-15 默认仍是 16.4；显式切到 26.x 以编 Liquid Glass / Duo API
+          xcode-version: "26"
+
+      - name: Show Xcode
         run: |
-          # 优先用最新已装 Xcode；Liquid Glass 仍可能不可用，靠下方 HG_NO_LIQUID_GLASS 兜底
-          if [ -d /Applications/Xcode.app ]; then
-            sudo xcode-select -s /Applications/Xcode.app
-          fi
           ls /Applications | grep -i Xcode || true
           xcodebuild -version
+          xcode-select -p
 
       - name: Resolve version name
         run: |
@@ -49,9 +52,7 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p build
-          # CI 跑在 Xcode 16.x：无 Liquid Glass / Duo SDK。
-          # -D HG_NO_LIQUID_GLASS 同时裁掉 glass、ArrangementView、reservedRegions 等。
-          # 本地 Xcode 26+ 不传该标志，仍编完整能力。
+          # 使用 Xcode 26 SDK 完整编译（含 Liquid Glass / Duo）；不再传 HG_NO_LIQUID_GLASS
           xcodebuild \
             -project "$PROJECT" \
             -scheme "$SCHEME" \
@@ -61,8 +62,6 @@ jobs:
             CODE_SIGNING_ALLOWED=NO \
             CODE_SIGNING_REQUIRED=NO \
             CODE_SIGN_IDENTITY="" \
-            IPHONEOS_DEPLOYMENT_TARGET=18.0 \
-            OTHER_SWIFT_FLAGS='$(inherited) -D HG_NO_LIQUID_GLASS' \
             build
 
       - name: Package IPA
