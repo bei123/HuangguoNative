@@ -19,18 +19,18 @@ env:
 jobs:
   ipa:
     name: Unsigned IPA for sideload
-    runs-on: macos-15
+    # Duo / ArrangementView / reservedRegions 等需 iOS 27 SDK（Xcode 26 不够）
+    runs-on: xcode-27
     timeout-minutes: 60
 
     steps:
       - name: Checkout
         uses: actions/checkout@v5
 
-      - name: Select Xcode 26
+      - name: Select Xcode 27.2
         uses: maxim-lobanov/setup-xcode@v1
         with:
-          # macos-15 默认仍是 16.4；显式切到 26.x 以编 Liquid Glass / Duo API
-          xcode-version: "26"
+          xcode-version: "27.2"
 
       - name: Show Xcode
         run: |
@@ -52,7 +52,7 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p build
-          # 使用 Xcode 26 SDK 完整编译（含 Liquid Glass / Duo）；不再传 HG_NO_LIQUID_GLASS
+          # Xcode 27.2 + iOS 27.2 SDK：完整 Liquid Glass / Duo
           xcodebuild \
             -project "$PROJECT" \
             -scheme "$SCHEME" \
