@@ -9,8 +9,11 @@ struct HuangguoNativeApp: App {
 		AudioSession.activatePlayback()
 		// Duo / 可伸缩：日常不锁死竖屏
 		Task { @MainActor in AppOrientation.unlockBrowsing() }
-		// 启动即并行测速备用域名，后续 Edge 请求走最快线路
-		Task { await EndpointRouter.shared.ensureReady() }
+		// 启动即测速选线，并同步当前线路的封面图床
+		Task {
+			await EndpointRouter.shared.ensureReady()
+			await CoverCDN.refresh()
+		}
 	}
 
 	var body: some Scene {

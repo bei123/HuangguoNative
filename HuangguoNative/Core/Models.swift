@@ -172,59 +172,153 @@ enum APIJSON {
 	static func arr(_ any: Any?) -> [Any] { (any as? [Any]) ?? [] }
 }
 
-/// 封面 CDN：`pic.qnlycc.cn` 常超时，优先站点 webp 线路（adjykj）
+/// 封面图床：启动后读当前线路 `/api/site/config` 的 `webp.base` / `webp.hosts`。
 enum CoverCDN {
-	static let baseURL = "https://pic.adjykj.com"
-	/// 与 `/api/site/config` → `webp.hosts` + 文档备用域名一致
-	static let hosts: [String] = [
+	private static let baseKey = "hg_cover_base"
+	private static let hostsKey = "hg_cover_hosts"
+	private static let lock = NSLock()
+	private static let fallbackBase = "https://new2.adjykj.com"
+	private static let fallbackHosts = [
 		"pic.adjykj.com",
-		"new2.adjykj.com",
 		"new.adjykj.com",
 		"image.adjykj.com",
 		"pic.aluxvl.cn",
-		"pic.qnlycc.cn",
-		"new.qnlycc.cn",
-		"image.qnlycc.cn",
-		"new2.qnlycc.cn",
+		"huangguoai.com",
 	]
+
+	private static var baseURLStorage: String = {
+		if let saved = UserDefaults.standard.string(forKey: baseKey),
+		   saved.hasPrefix("http://") || saved.hasPrefix("https://") {
+			return saved
+		}
+		return fallbackBase
+	}()
+
+	private static var hostsStorage: [String] = {
+		guard let raw = UserDefaults.standard.string(forKey: hostsKey), !raw.isEmpty else {
+			return fallbackHosts
+		}
+		let hosts = raw.split(separator: ",").map { normalizeHost(String($0)) }.filter { !$0.isEmpty }
+		return hosts.isEmpty ? fallbackHosts : hosts
+	}()
+
+	private static var refreshTask: Task<Void, Never>?
+
+	static var baseURL: String {
+		lock.lock()
+		defer { lock.unlock() }
+		return baseURLStorage
+	}
+
+	static var hosts: [String] {
+		lock.lock()
+		defer { lock.unlock() }
+		return hostsStorage
+	}
 
 	static func resolve(_ raw: String) -> String {
 		let s = raw.trimmingCharacters(in: .whitespacesAndNewlines)
 		guard !s.isEmpty else { return "" }
 		if s.hasPrefix("http://") || s.hasPrefix("https://") {
-			return preferFastHost(s)
+			return s
 		}
-		if s.hasPrefix("/") { return baseURL + s }
-		return baseURL + "/" + s
+		let base = baseURL
+		if s.hasPrefix("/") { return base + s }
+		return base + "/" + s
 	}
 
-	/// 已知慢/挂的旧 CDN 先改写到主选主机，避免首请求干等超时
-	static func preferFastHost(_ url: String) -> String {
-		guard var comp = URLComponents(string: url), let host = comp.host else { return url }
-		let slow: Set<String> = [
-			"pic.qnlycc.cn", "new.qnlycc.cn", "image.qnlycc.cn", "new2.qnlycc.cn",
-		]
-		guard slow.contains(host.lowercased()) else { return url }
-		comp.host = "pic.adjykj.com"
-		comp.scheme = "https"
-		return comp.url?.absoluteString ?? url
-	}
-
-	/// 下载候选：当前 URL → 同路径换其它主机（最多试几个，避免拖太久）
+	/// 下载候选：webp.base 优先，再按 hosts，最多 4 条；原地址垫底。
 	static func candidates(for url: String) -> [String] {
-		let primary = preferFastHost(url)
-		guard var comp = URLComponents(string: primary), let host = comp.host else {
-			return [primary]
+		var out: [String] = []
+		if let baseHost = URL(string: baseURL)?.host?.lowercased(),
+		   let swapped = swapHost(url, baseHost) {
+			out.append(swapped)
 		}
-		var out: [String] = [primary]
-		for h in hosts where h != host {
-			comp.host = h
-			comp.scheme = "https"
-			if let s = comp.url?.absoluteString {
-				out.append(s)
-			}
+		for host in hosts {
 			if out.count >= 4 { break }
+			guard let next = swapHost(url, host), !out.contains(next) else { continue }
+			out.append(next)
 		}
-		return out
+		if out.count < 4, !out.contains(url) {
+			out.append(url)
+		}
+		return out.isEmpty ? [url] : out
+	}
+
+	/// 每个进程拉一次。先等线路选好，再读该线路的 webp。
+	static func refresh() async {
+		let task: Task<Void, Never>
+		lock.lock()
+		if let existing = refreshTask {
+			task = existing
+			lock.unlock()
+		} else {
+			let created = Task { await pull() }
+			refreshTask = created
+			task = created
+			lock.unlock()
+		}
+		await task.value
+	}
+
+	private static func pull() async {
+		_ = await EndpointRouter.shared.ensureReady()
+		let host = EndpointRouter.currentHost
+		guard let url = URL(string: "https://\(host)/api/site/config") else { return }
+		var req = URLRequest(url: url, timeoutInterval: 8)
+		req.setValue("application/json", forHTTPHeaderField: "Accept")
+		req.setValue(EndpointRouter.referer, forHTTPHeaderField: "Referer")
+		do {
+			let (data, resp) = try await URLSession.shared.data(for: req)
+			let code = (resp as? HTTPURLResponse)?.statusCode ?? 0
+			guard (200..<300).contains(code),
+			      let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+			      let dataObj = obj["data"] as? [String: Any],
+			      let webp = dataObj["webp"] as? [String: Any] else { return }
+			var newBase: String?
+			if let base = webp["base"] as? String {
+				let trimmed = base.trimmingCharacters(in: .whitespacesAndNewlines)
+				if trimmed.hasPrefix("http://") || trimmed.hasPrefix("https://") {
+					newBase = trimmed
+				}
+			}
+			var newHosts: [String] = []
+			let rawHosts = webp["hosts"] as? [Any] ?? []
+			for item in rawHosts {
+				let hostName = normalizeHost(String(describing: item))
+				if !hostName.isEmpty, !newHosts.contains(hostName) {
+					newHosts.append(hostName)
+				}
+			}
+			lock.lock()
+			if let newBase { baseURLStorage = newBase }
+			if !newHosts.isEmpty { hostsStorage = newHosts }
+			lock.unlock()
+			if let newBase {
+				UserDefaults.standard.set(newBase, forKey: baseKey)
+			}
+			if !newHosts.isEmpty {
+				UserDefaults.standard.set(newHosts.joined(separator: ","), forKey: hostsKey)
+			}
+		} catch {
+			print("[cover] webp hosts \(error)")
+		}
+	}
+
+	private static func swapHost(_ url: String, _ host: String) -> String? {
+		guard var comp = URLComponents(string: url), comp.host != nil else { return nil }
+		comp.host = host
+		comp.scheme = "https"
+		return comp.url?.absoluteString
+	}
+
+	private static func normalizeHost(_ raw: String) -> String {
+		var s = raw.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+		if s.hasPrefix("https://") { s.removeFirst(8) }
+		else if s.hasPrefix("http://") { s.removeFirst(7) }
+		if let slash = s.firstIndex(of: "/") {
+			s = String(s[..<slash])
+		}
+		return s.contains(".") ? s : ""
 	}
 }

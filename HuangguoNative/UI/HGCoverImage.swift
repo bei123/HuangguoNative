@@ -192,7 +192,7 @@ actor ImageCache {
 			Self.mem.cache.setObject(disk, forKey: id as NSString, cost: disk.hgApproxCost)
 			return disk
 		}
-		// 逐主机尝试：qnlycc 常超时，优先 adjykj
+		await CoverCDN.refresh()
 		for candidate in CoverCDN.candidates(for: url) {
 			if let img = await downloadAndDecrypt(url: candidate) {
 				Self.mem.cache.setObject(img, forKey: id as NSString, cost: img.hgApproxCost)
