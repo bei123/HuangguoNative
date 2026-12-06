@@ -96,6 +96,7 @@ struct ShortDramaFeedView: View {
 										scrollLocked: $scrollLocked,
 										seriesArmed: seriesVideoId == item.videoId,
 										expanding: expandingID == item.id,
+										liveEnabled: seriesVideoId == item.videoId,
 										onWatchAll: {
 											if seriesVideoId == item.videoId {
 												exitSeriesBinge(keeping: item.id)
@@ -203,6 +204,10 @@ struct ShortDramaFeedView: View {
 		.onChange(of: isActive) { _, active in
 			if !active {
 				tabBarCollapsed = false
+				// 离开刷剧 Tab 且不在连播：结束灵动岛（连播保留）
+				if seriesVideoId == nil {
+					ShortDramaLiveController.shared.end()
+				}
 				return
 			}
 			// 对齐安卓 onShow：推荐流过期则重新随机；连播中只续播
@@ -211,6 +216,11 @@ struct ShortDramaFeedView: View {
 			let fresh = feedLoadedAt.map { Date().timeIntervalSince($0) < feedKeepTTL } ?? false
 			if fresh { return }
 			Task { await load(reset: true) }
+		}
+		.onDisappear {
+			if seriesVideoId == nil {
+				ShortDramaLiveController.shared.end()
+			}
 		}
 		.onChange(of: currentID) { oldID, newID in
 			if showSwipeHint {
@@ -221,9 +231,20 @@ struct ShortDramaFeedView: View {
 				collapseTabBarIfNeeded()
 			}
 			guard let newID, let idx = items.firstIndex(where: { $0.id == newID }) else { return }
+			let page = items[idx]
 			// 滑出本剧后自动结束连播状态
-			if let sid = seriesVideoId, items[idx].videoId != sid {
+			if let sid = seriesVideoId, page.videoId != sid {
 				seriesVideoId = nil
+				ShortDramaLiveController.shared.end()
+			} else if seriesVideoId == page.videoId {
+				ShortDramaLiveController.shared.updateEpisode(
+					title: page.title,
+					episode: page.ep,
+					episodeCount: page.episodeCount,
+					coverURL: page.cover,
+					progress: 0,
+					isPlaying: true
+				)
 			}
 			prefetcher.maintain(centerIndex: idx, items: items)
 			Task { await ensureSeriesTail(around: newID) }
@@ -256,6 +277,7 @@ struct ShortDramaFeedView: View {
 		items = trimmed
 		currentID = cur.id
 		seriesVideoId = nil
+		ShortDramaLiveController.shared.end()
 		prefetcher.evictAll(except: [cur.id])
 		if let i = items.firstIndex(where: { $0.id == cur.id }) {
 			prefetcher.maintain(centerIndex: i, items: items)
@@ -316,6 +338,15 @@ struct ShortDramaFeedView: View {
 			items = next
 			currentID = keepID
 			seriesVideoId = base.videoId
+			ShortDramaLiveController.shared.startBinge(
+				videoId: base.videoId,
+				title: base.title,
+				episode: base.ep,
+				episodeCount: total,
+				coverURL: base.cover,
+				progress: 0,
+				isPlaying: true
+			)
 			prefetcher.evictAll(except: [keepID])
 			prefetcher.maintain(centerIndex: idx, items: items)
 			swipeHintText = "上滑看下一集"
@@ -426,6 +457,7 @@ struct ShortDramaFeedView: View {
 			errorText = ""
 			seenVideoIds = []
 			seriesVideoId = nil
+			ShortDramaLiveController.shared.end()
 			prefetcher.evictAll(except: [])
 		} else {
 			guard seriesVideoId == nil else { return }
@@ -825,6 +857,8 @@ private struct ShortDramaCell: View {
 	@Binding var scrollLocked: Bool
 	var seriesArmed: Bool
 	var expanding: Bool
+	/// 连播中的当前集：上报进度到灵动岛
+	var liveEnabled: Bool = false
 	var onWatchAll: () -> Void
 	var onOpenDetail: () -> Void
 	var onRequestNext: () -> Bool
@@ -1591,6 +1625,9 @@ private struct ShortDramaCell: View {
 			player.play()
 			paused = false
 		}
+		if liveEnabled {
+			ShortDramaLiveController.shared.updatePlayback(progress: progress, isPlaying: !paused)
+		}
 	}
 
 	private func armBoost() {
@@ -1844,6 +1881,7 @@ private struct ShortDramaCell: View {
 		}
 		let interval = CMTime(seconds: 0.25, preferredTimescale: 600)
 		let gate = scrubGate
+		let reportLive = liveEnabled
 		timeObserver = p.addPeriodicTimeObserver(forInterval: interval, queue: .main) { [weak p] time in
 			guard let p, let item = p.currentItem else { return }
 			let dur = item.duration.seconds
@@ -1853,7 +1891,16 @@ private struct ShortDramaCell: View {
 			}
 			// 拖动时不要被播放进度顶回去
 			if gate.active { return }
-			progress = min(1, max(0, time.seconds / dur))
+			let ratio = min(1, max(0, time.seconds / dur))
+			progress = ratio
+			if reportLive {
+				Task { @MainActor in
+					ShortDramaLiveController.shared.updatePlayback(
+						progress: ratio,
+						isPlaying: p.rate > 0.05
+					)
+				}
+			}
 		}
 		player = p
 		progress = 0

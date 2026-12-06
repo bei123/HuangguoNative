@@ -49,6 +49,13 @@
 		E4F5A6B7C8D9012345AB0002 /* EndpointRouter.swift in Sources */ = {isa = PBXBuildFile; fileRef = E4F5A6B7C8D9012345AB0001 /* EndpointRouter.swift */; };
 		E4F5A6B7C8D9012345AB0004 /* PlayProgressStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = E4F5A6B7C8D9012345AB0003 /* PlayProgressStore.swift */; };
 		F8F964F3DCFE84D27D0751A1 /* DetailView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 17C0DF88BDB6EA8DCE324969 /* DetailView.swift */; };
+
+		A100LIVE0000000000000030 /* ShortDramaLiveAttributes.swift in Sources */ = {isa = PBXBuildFile; fileRef = A100LIVE0000000000000010 /* ShortDramaLiveAttributes.swift */; };
+		A100LIVE0000000000000031 /* ShortDramaLiveController.swift in Sources */ = {isa = PBXBuildFile; fileRef = A100LIVE0000000000000011 /* ShortDramaLiveController.swift */; };
+		A100LIVE0000000000000032 /* AppDeepLink.swift in Sources */ = {isa = PBXBuildFile; fileRef = A100LIVE0000000000000012 /* AppDeepLink.swift */; };
+		A100LIVE0000000000000033 /* ShortDramaLiveAttributes.swift in Sources */ = {isa = PBXBuildFile; fileRef = A100LIVE0000000000000010 /* ShortDramaLiveAttributes.swift */; };
+		A100LIVE0000000000000034 /* ShortDramaLiveActivityWidget.swift in Sources */ = {isa = PBXBuildFile; fileRef = A100LIVE0000000000000020 /* ShortDramaLiveActivityWidget.swift */; };
+		A100LIVE0000000000000035 /* HuangguoLiveActivity.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = A100LIVE0000000000000002 /* HuangguoLiveActivity.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -96,10 +103,57 @@
 		A8F3E21C9D4B7A10E55C001 /* SkeletonViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SkeletonViews.swift; sourceTree = "<group>"; };
 		C1D2E3F4A5B60718293A000 /* HGImageLightbox.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HGImageLightbox.swift; sourceTree = "<group>"; };
 		D2E3F4A5B6C708293A4B000 /* HGPlayerContainer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HGPlayerContainer.swift; sourceTree = "<group>"; };
+
+		A100LIVE0000000000000010 /* ShortDramaLiveAttributes.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShortDramaLiveAttributes.swift; sourceTree = "<group>"; };
+		A100LIVE0000000000000011 /* ShortDramaLiveController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShortDramaLiveController.swift; sourceTree = "<group>"; };
+		A100LIVE0000000000000012 /* AppDeepLink.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppDeepLink.swift; sourceTree = "<group>"; };
+		A100LIVE0000000000000020 /* ShortDramaLiveActivityWidget.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShortDramaLiveActivityWidget.swift; sourceTree = "<group>"; };
+		A100LIVE0000000000000021 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
+		A100LIVE0000000000000002 /* HuangguoLiveActivity.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = HuangguoLiveActivity.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
+
+
+/* Begin PBXCopyFilesBuildPhase section */
+		A100LIVE0000000000000043 /* Embed Foundation Extensions */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = "";
+			dstSubfolderSpec = 13;
+			files = (
+				A100LIVE0000000000000035 /* HuangguoLiveActivity.appex in Embed Foundation Extensions */,
+			);
+			name = "Embed Foundation Extensions";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXCopyFilesBuildPhase section */
+
+/* Begin PBXContainerItemProxy section */
+		A100LIVE0000000000000070 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 1781F676DEDF5767F3243DB0 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = A100LIVE0000000000000001;
+			remoteInfo = HuangguoLiveActivity;
+		};
+/* End PBXContainerItemProxy section */
+
+/* Begin PBXTargetDependency section */
+		A100LIVE0000000000000071 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = A100LIVE0000000000000001 /* HuangguoLiveActivity */;
+			targetProxy = A100LIVE0000000000000070 /* PBXContainerItemProxy */;
+		};
+/* End PBXTargetDependency section */
 
 /* Begin PBXFrameworksBuildPhase section */
 		56D9DEB7209CC2B39E593F03 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		A100LIVE0000000000000041 /* Frameworks */ = {
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
@@ -131,6 +185,7 @@
 				9123C816189AAE280337AA68 /* Models.swift */,
 				D89F6F7D887449C82865C3D0 /* ModelsExtra.swift */,
 				2A3F630A68E14A038B3287B2 /* SessionStore.swift */,
+				A100LIVE0000000000000012 /* AppDeepLink.swift */,
 			);
 			path = Core;
 			sourceTree = "<group>";
@@ -186,6 +241,7 @@
 				B5ADA2FE6F0550ACA869C580 /* UI */,
 				5417BC6652ACDD9848361A86 /* Assets.xcassets */,
 				AC6E896E9DD05964D7E47410 /* Info.plist */,
+				A100LIVE0000000000000050 /* LiveActivity */,
 			);
 			path = HuangguoNative;
 			sourceTree = "<group>";
@@ -252,6 +308,7 @@
 			children = (
 				5CF611F337CB6EA449E4C05F /* HuangguoNative */,
 				D71BD8A0B6A6AA54EDBA6454 /* Products */,
+				A100LIVE0000000000000051 /* HuangguoLiveActivity */,
 			);
 			sourceTree = "<group>";
 		};
@@ -299,6 +356,7 @@
 			isa = PBXGroup;
 			children = (
 				2544E5B1E7659A7BA6F06444 /* HuangguoNative.app */,
+				A100LIVE0000000000000002 /* HuangguoLiveActivity.appex */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -327,6 +385,25 @@
 			path = PostDetail;
 			sourceTree = "<group>";
 		};
+
+		A100LIVE0000000000000050 /* LiveActivity */ = {
+			isa = PBXGroup;
+			children = (
+				A100LIVE0000000000000010 /* ShortDramaLiveAttributes.swift */,
+				A100LIVE0000000000000011 /* ShortDramaLiveController.swift */,
+			);
+			path = LiveActivity;
+			sourceTree = "<group>";
+		};
+		A100LIVE0000000000000051 /* HuangguoLiveActivity */ = {
+			isa = PBXGroup;
+			children = (
+				A100LIVE0000000000000020 /* ShortDramaLiveActivityWidget.swift */,
+				A100LIVE0000000000000021 /* Info.plist */,
+			);
+			path = HuangguoLiveActivity;
+			sourceTree = "<group>";
+		};
 /* End PBXGroup section */
 
 /* Begin PBXNativeTarget section */
@@ -337,15 +414,35 @@
 				678DFDA984997D39267CB7FC /* Sources */,
 				56D9DEB7209CC2B39E593F03 /* Frameworks */,
 				85132AF6B5F14319CB4C91EC /* Resources */,
+				A100LIVE0000000000000043 /* Embed Foundation Extensions */,
 			);
 			buildRules = (
 			);
 			dependencies = (
+				A100LIVE0000000000000071 /* PBXTargetDependency */,
 			);
 			name = HuangguoNative;
 			productName = HuangguoNative;
 			productReference = 2544E5B1E7659A7BA6F06444 /* HuangguoNative.app */;
 			productType = "com.apple.product-type.application";
+		};
+
+		A100LIVE0000000000000001 /* HuangguoLiveActivity */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = A100LIVE0000000000000062 /* Build configuration list for PBXNativeTarget "HuangguoLiveActivity" */;
+			buildPhases = (
+				A100LIVE0000000000000040 /* Sources */,
+				A100LIVE0000000000000041 /* Frameworks */,
+				A100LIVE0000000000000042 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = HuangguoLiveActivity;
+			productName = HuangguoLiveActivity;
+			productReference = A100LIVE0000000000000002 /* HuangguoLiveActivity.appex */;
+			productType = "com.apple.product-type.app-extension";
 		};
 /* End PBXNativeTarget section */
 
@@ -356,6 +453,14 @@
 				BuildIndependentTargetsInParallel = 1;
 				LastSwiftUpdateCheck = 2700;
 				LastUpgradeCheck = 2700;
+				TargetAttributes = {
+					730950AD798A77AD508AA9E2 = {
+						DevelopmentTeam = FP4K7G3F83;
+					};
+					A100LIVE0000000000000001 = {
+						DevelopmentTeam = FP4K7G3F83;
+					};
+				};
 			};
 			buildConfigurationList = F57280C82D3A38F8BF412A52 /* Build configuration list for PBXProject "HuangguoNative" */;
 			compatibilityVersion = "Xcode 15.0";
@@ -372,6 +477,7 @@
 			projectRoot = "";
 			targets = (
 				730950AD798A77AD508AA9E2 /* HuangguoNative */,
+				A100LIVE0000000000000001 /* HuangguoLiveActivity */,
 			);
 		};
 /* End PBXProject section */
@@ -382,6 +488,13 @@
 			buildActionMask = 2147483647;
 			files = (
 				5E35C72FE6E4A31F9D6D8C31 /* Assets.xcassets in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		A100LIVE0000000000000042 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -433,6 +546,18 @@
 				C1D2E3F4A5B60718293A001 /* HGImageLightbox.swift in Sources */,
 				D2E3F4A5B6C708293A4B001 /* HGPlayerContainer.swift in Sources */,
 				828BE99AC3F3D327BD3DCF02 /* VideoCardView.swift in Sources */,
+				A100LIVE0000000000000030 /* ShortDramaLiveAttributes.swift in Sources */,
+				A100LIVE0000000000000031 /* ShortDramaLiveController.swift in Sources */,
+				A100LIVE0000000000000032 /* AppDeepLink.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		A100LIVE0000000000000040 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				A100LIVE0000000000000033 /* ShortDramaLiveAttributes.swift in Sources */,
+				A100LIVE0000000000000034 /* ShortDramaLiveActivityWidget.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -444,7 +569,7 @@
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 8;
+				CURRENT_PROJECT_VERSION = 9;
 				DEVELOPMENT_TEAM = FP4K7G3F83;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = HuangguoNative/Info.plist;
@@ -452,7 +577,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 1.4.4;
+				MARKETING_VERSION = 1.5.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.huangguo.native;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
@@ -488,7 +613,7 @@
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 8;
+				CURRENT_PROJECT_VERSION = 9;
 				DEVELOPMENT_TEAM = FP4K7G3F83;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = HuangguoNative/Info.plist;
@@ -496,7 +621,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 1.4.4;
+				MARKETING_VERSION = 1.5.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.huangguo.native;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
@@ -527,6 +652,53 @@
 			};
 			name = Release;
 		};
+
+		A100LIVE0000000000000060 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 9;
+				DEVELOPMENT_TEAM = FP4K7G3F83;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = HuangguoLiveActivity/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				MARKETING_VERSION = 1.5.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.huangguo.native.HuangguoLiveActivity;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SKIP_INSTALL = YES;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
+		A100LIVE0000000000000061 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 9;
+				DEVELOPMENT_TEAM = FP4K7G3F83;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = HuangguoLiveActivity/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				MARKETING_VERSION = 1.5.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.huangguo.native.HuangguoLiveActivity;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SKIP_INSTALL = YES;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Release;
+		};
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
@@ -544,6 +716,16 @@
 			buildConfigurations = (
 				7BDABC7E88D7E87C614F583C /* Debug */,
 				AB2061FDF3A54523537CB3E0 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+
+		A100LIVE0000000000000062 /* Build configuration list for PBXNativeTarget "HuangguoLiveActivity" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				A100LIVE0000000000000060 /* Debug */,
+				A100LIVE0000000000000061 /* Release */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;

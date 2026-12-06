@@ -22,7 +22,8 @@ struct HGPlayerContainer: UIViewControllerRepresentable {
 		vc.player = player
 		vc.showsPlaybackControls = true
 		vc.allowsPictureInPicturePlayback = true
-		vc.updatesNowPlayingInfoCenter = true
+		// 关闭系统「正在播放」灵动岛，改由 App 自建 Live Activity 展示剧集信息
+		vc.updatesNowPlayingInfoCenter = false
 		vc.delegate = context.coordinator
 		if #available(iOS 16.0, *) {
 			vc.allowsVideoFrameAnalysis = false

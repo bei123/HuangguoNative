@@ -97,6 +97,12 @@ struct DetailView: View {
 			player?.pause()
 			toastTask?.cancel()
 			speedBoosting = false
+			// 延迟结束：全屏切入时 isFullscreen 可能尚未置位，避免刚拉起的 Live Activity 被立刻杀掉
+			Task { @MainActor in
+				try? await Task.sleep(nanoseconds: 450_000_000)
+				guard !fullscreenGate.isFullscreen else { return }
+				ShortDramaLiveController.shared.endDetailSession()
+			}
 		}
 	}
 
@@ -855,6 +861,26 @@ struct DetailView: View {
 
 			if started {
 				await APIService.shared.syncHistory(videoId: videoId, ep: ep)
+				let title = detail?.title ?? "短剧"
+				let total = max(detail?.episodeCount ?? 1, detail?.episodes.count ?? 1, 1)
+				let resume = PlayProgressStore.load(videoId: videoId, ep: ep)
+				var ratio = 0.0
+				if let item = player?.currentItem {
+					let d = item.duration.seconds
+					if d.isFinite, d > 0, resume > 0 {
+						ratio = min(1, resume / d)
+					}
+				}
+				ShortDramaLiveController.shared.start(
+					videoId: videoId,
+					title: title,
+					episode: ep,
+					episodeCount: total,
+					coverURL: detail?.cover ?? "",
+					progress: ratio,
+					isPlaying: true,
+					isBinge: false
+				)
 			} else {
 				detachProgressObservers()
 				player = nil
@@ -912,12 +938,21 @@ struct DetailView: View {
 			guard let player else { return }
 			let sec = time.seconds
 			guard sec.isFinite, sec >= 0 else { return }
-			guard gate.allow(force: false) else { return }
 			var duration: Double = 0
 			if let item = player.currentItem {
 				let d = item.duration.seconds
 				if d.isFinite, d > 0 { duration = d }
 			}
+			if duration > 0 {
+				let ratio = min(1, max(0, sec / duration))
+				Task { @MainActor in
+					ShortDramaLiveController.shared.updatePlayback(
+						progress: ratio,
+						isPlaying: player.rate > 0.05
+					)
+				}
+			}
+			guard gate.allow(force: false) else { return }
 			PlayProgressStore.save(videoId: vid, ep: ep, sec: sec, duration: duration)
 		}
 		endObserver = NotificationCenter.default.addObserver(
@@ -926,6 +961,9 @@ struct DetailView: View {
 			queue: .main
 		) { _ in
 			PlayProgressStore.clear(videoId: vid, ep: ep)
+			Task { @MainActor in
+				ShortDramaLiveController.shared.updatePlayback(progress: 1, isPlaying: false)
+			}
 		}
 	}
 

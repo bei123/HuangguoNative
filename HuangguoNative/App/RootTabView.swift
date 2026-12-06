@@ -7,6 +7,7 @@ struct RootTabView: View {
 	@State private var shortsPath = NavigationPath()
 	@State private var searchPath = NavigationPath()
 	@State private var minePath = NavigationPath()
+	@State private var deepLink = AppDeepLink.shared
 
 	var body: some View {
 		TabView(selection: $tab) {
@@ -29,6 +30,15 @@ struct RootTabView: View {
 		.tint(HGTheme.accent)
 		.hgSizeClassLayout()
 		.modifier(HGTabBarImmerseModifier(shortsActive: tab == .shorts))
+		.onChange(of: deepLink.openShortsToken) { _, _ in
+			tab = .shorts
+		}
+		.onChange(of: deepLink.openDetailToken) { _, _ in
+			guard let id = deepLink.pendingVideoId, !id.isEmpty else { return }
+			let ep = deepLink.pendingEp ?? 0
+			tab = .home
+			homePath.append(AppRoute.detail(id, preferEp: ep))
+		}
 	}
 
 	@ViewBuilder

@@ -19,6 +19,9 @@ struct HuangguoNativeApp: App {
 	var body: some Scene {
 		WindowGroup {
 			RootTabView()
+				.onOpenURL { url in
+					AppDeepLink.shared.handle(url: url)
+				}
 		}
 	}
 }
