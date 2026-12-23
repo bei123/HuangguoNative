@@ -18,7 +18,7 @@ struct AuthorView: View {
 			if let profile {
 				VStack(alignment: .leading, spacing: 12) {
 					HStack(spacing: 14) {
-						HGCoverImage(url: profile.avatar, cornerRadius: 32)
+						HGCoverImage(url: profile.avatar, cornerRadius: 32, previewWidth: 64)
 							.frame(width: 64, height: 64)
 						VStack(alignment: .leading, spacing: 4) {
 							Text(profile.nickname)

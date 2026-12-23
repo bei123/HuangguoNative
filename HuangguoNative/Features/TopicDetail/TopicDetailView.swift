@@ -156,7 +156,7 @@ struct TopicDetailView: View {
 						path.append(AppRoute.topicDetail(t.slug))
 					} label: {
 						VStack(alignment: .leading, spacing: 8) {
-							HGCoverImage(url: t.cover, cornerRadius: 12)
+							HGCoverImage(url: t.cover, cornerRadius: 12, previewWidth: w)
 								.frame(width: w, height: h)
 								.clipped()
 							Text(t.title)

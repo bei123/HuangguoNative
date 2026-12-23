@@ -60,7 +60,7 @@ struct MyListView: View {
 							ForEach(follows) { u in
 								Button { path.append(AppRoute.author(u.id)) } label: {
 									HStack(spacing: 12) {
-										HGCoverImage(url: u.avatar, cornerRadius: 24)
+										HGCoverImage(url: u.avatar, cornerRadius: 24, previewWidth: 48)
 											.frame(width: 48, height: 48)
 										VStack(alignment: .leading, spacing: 4) {
 											Text(u.nickname).foregroundStyle(HGTheme.textPrimary).font(.body.weight(.semibold))
@@ -151,7 +151,7 @@ struct MyListView: View {
 
 	private func rowView(cover: String, title: String, sub: String) -> some View {
 		HStack(spacing: 12) {
-			HGCoverImage(url: cover, cornerRadius: 8).frame(width: 64, height: 86)
+			HGCoverImage(url: cover, cornerRadius: 8, previewWidth: 64).frame(width: 64, height: 86)
 			VStack(alignment: .leading, spacing: 6) {
 				Text(title).font(.body.weight(.semibold)).foregroundStyle(HGTheme.textPrimary).lineLimit(2)
 				Text(sub).font(.caption).foregroundStyle(HGTheme.textSecondary)

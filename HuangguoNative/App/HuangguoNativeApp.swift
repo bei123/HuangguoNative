@@ -14,6 +14,7 @@ struct HuangguoNativeApp: App {
 			await EndpointRouter.shared.ensureReady()
 			await CoverCDN.refresh()
 		}
+		CoverDiskCache.scheduleCleanup()
 	}
 
 	var body: some Scene {

@@ -6,6 +6,8 @@ struct HGCoverImage: View {
 	let url: String
 	var cornerRadius: CGFloat = 10
 	var contentMode: ContentMode = .fill
+	/// 小卡片优先用缩略图；0 表示按原图显示。对齐 Android `hg-cover` 的 previewWidth。
+	var previewWidth: CGFloat = 0
 
 	@State private var image: UIImage?
 	@State private var failed = false
@@ -40,13 +42,13 @@ struct HGCoverImage: View {
 			return
 		}
 		// 内存 / 磁盘命中立刻出图，避免占位闪烁
-		if let cached = ImageCache.shared.peek(url: url) {
+		if let cached = ImageCache.shared.peek(url: url, previewWidth: previewWidth) {
 			image = cached
 			return
 		}
 		loading = true
 		defer { loading = false }
-		if let ui = await ImageCache.shared.loadDecrypted(url: url) {
+		if let ui = await ImageCache.shared.loadDecrypted(url: url, previewWidth: previewWidth) {
 			image = ui
 			failed = false
 		} else {
@@ -155,40 +157,45 @@ actor ImageCache {
 	}
 
 	/// 同步读内存 / 磁盘，首帧立刻展示
-	nonisolated func peek(url: String) -> UIImage? {
+	nonisolated func peek(url: String, previewWidth: CGFloat = 0) -> UIImage? {
 		let id = Self.cacheIdentity(url)
-		if let m = Self.mem.cache.object(forKey: id as NSString) { return m }
-		if let disk = Self.readDisk(id: id) {
+		if previewWidth > 0, previewWidth <= 180,
+		   let thumb = Self.previewMem.object(forKey: Self.previewKey(id: id, width: previewWidth) as NSString) {
+			return thumb
+		}
+		if let m = Self.mem.cache.object(forKey: id as NSString) {
+			return Self.displayImage(m, previewWidth: previewWidth, id: id)
+		}
+		if let disk = CoverDiskCache.readImage(id: id) {
 			Self.mem.cache.setObject(disk, forKey: id as NSString, cost: disk.hgApproxCost)
-			return disk
+			return Self.displayImage(disk, previewWidth: previewWidth, id: id)
 		}
 		return nil
 	}
 
-	func loadDecrypted(url: String) async -> UIImage? {
+	func loadDecrypted(url: String, previewWidth: CGFloat = 0) async -> UIImage? {
 		guard !url.isEmpty, URL(string: url) != nil else { return nil }
 		let id = Self.cacheIdentity(url)
-		if let m = Self.mem.cache.object(forKey: id as NSString) { return m }
-		if let disk = Self.readDisk(id: id) {
-			Self.mem.cache.setObject(disk, forKey: id as NSString, cost: disk.hgApproxCost)
-			return disk
-		}
+		if let hit = peek(url: url, previewWidth: previewWidth) { return hit }
 
 		if let existing = inflight[id] {
-			return await existing.value
+			let full = await existing.value
+			guard let full else { return nil }
+			return Self.displayImage(full, previewWidth: previewWidth, id: id)
 		}
 		let task = Task { await self.fetchDecryptStore(url: url, id: id) }
 		inflight[id] = task
 		let img = await task.value
 		inflight[id] = nil
-		return img
+		guard let img else { return nil }
+		return Self.displayImage(img, previewWidth: previewWidth, id: id)
 	}
 
 	private func fetchDecryptStore(url: String, id: String) async -> UIImage? {
 		await acquireSlot()
 		defer { releaseSlot() }
 		if let m = Self.mem.cache.object(forKey: id as NSString) { return m }
-		if let disk = Self.readDisk(id: id) {
+		if let disk = CoverDiskCache.readImage(id: id) {
 			Self.mem.cache.setObject(disk, forKey: id as NSString, cost: disk.hgApproxCost)
 			return disk
 		}
@@ -196,7 +203,7 @@ actor ImageCache {
 		for candidate in CoverCDN.candidates(for: url) {
 			if let img = await downloadAndDecrypt(url: candidate) {
 				Self.mem.cache.setObject(img, forKey: id as NSString, cost: img.hgApproxCost)
-				Self.writeDisk(id: id, image: img)
+				CoverDiskCache.write(id: id, image: img)
 				return img
 			}
 		}
@@ -244,55 +251,31 @@ actor ImageCache {
 
 	/// CDN 常带 ?auth_key= 时效签名；键去掉 query
 	nonisolated static func cacheIdentity(_ url: String) -> String {
-		if let q = url.firstIndex(of: "?") {
-			return String(url[..<q])
-		}
-		return url
+		CoverDiskCache.cacheIdentity(url)
 	}
 
-	nonisolated private static func coverDir() -> URL {
-		let base = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first
-			?? URL(fileURLWithPath: NSTemporaryDirectory())
-		return base.appendingPathComponent("hg_covers", isDirectory: true)
+	nonisolated private static let previewMem: NSCache<NSString, UIImage> = {
+		let cache = NSCache<NSString, UIImage>()
+		cache.countLimit = 48
+		cache.totalCostLimit = 16 * 1024 * 1024
+		return cache
+	}()
+
+	nonisolated private static func previewKey(id: String, width: CGFloat) -> String {
+		"\(id)#\(Int(CoverDiskCache.previewPixelSize(for: width)))"
 	}
 
-	nonisolated private static func fileKey(for id: String) -> String {
-		var h: UInt64 = 5381
-		for b in id.utf8 {
-			h = ((h << 5) &+ h) &+ UInt64(b)
-		}
-		return String(h, radix: 16)
-	}
-
-	nonisolated private static func readDisk(id: String) -> UIImage? {
-		let dir = coverDir()
-		let key = fileKey(for: id)
-		for ext in ["jpg", "webp", "png", "gif"] {
-			let path = dir.appendingPathComponent("hg_\(key).\(ext)")
-			if let data = try? Data(contentsOf: path), let ui = UIImage(data: data) {
-				return ui
-			}
-		}
-		return nil
-	}
-
-	nonisolated private static func writeDisk(id: String, image: UIImage) {
-		let dir = coverDir()
-		try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-		let key = fileKey(for: id)
-		if let data = image.jpegData(compressionQuality: 0.92) {
-			let path = dir.appendingPathComponent("hg_\(key).jpg")
-			try? data.write(to: path, options: .atomic)
-			return
-		}
-		if let data = image.pngData() {
-			let path = dir.appendingPathComponent("hg_\(key).png")
-			try? data.write(to: path, options: .atomic)
-		}
+	nonisolated private static func displayImage(_ image: UIImage, previewWidth: CGFloat, id: String) -> UIImage {
+		guard previewWidth > 0, previewWidth <= 180 else { return image }
+		let key = previewKey(id: id, width: previewWidth)
+		if let hit = previewMem.object(forKey: key as NSString) { return hit }
+		let thumb = CoverDiskCache.thumbnail(from: image, maxPixel: CoverDiskCache.previewPixelSize(for: previewWidth))
+		previewMem.setObject(thumb, forKey: key as NSString, cost: thumb.hgApproxCost)
+		return thumb
 	}
 }
 
-private extension UIImage {
+extension UIImage {
 	var hgApproxCost: Int {
 		let w = Int(size.width * scale)
 		let h = Int(size.height * scale)

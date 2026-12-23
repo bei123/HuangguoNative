@@ -57,7 +57,7 @@ struct VideoPosterCard: View {
 
 	@ViewBuilder
 	private func coverWithOverlays(cornerRadius: CGFloat) -> some View {
-		HGCoverImage(url: item.cover, cornerRadius: cornerRadius, contentMode: .fill)
+		HGCoverImage(url: item.cover, cornerRadius: cornerRadius, contentMode: .fill, previewWidth: resolvedWidth ?? 140)
 			.overlay(alignment: .topLeading) {
 				if !item.badge.isEmpty {
 					Text(item.badge)
@@ -94,7 +94,7 @@ struct VideoRowCard: View {
 
 	var body: some View {
 		HStack(spacing: 12) {
-			HGCoverImage(url: item.cover, cornerRadius: 8, contentMode: .fill)
+			HGCoverImage(url: item.cover, cornerRadius: 8, contentMode: .fill, previewWidth: 84)
 				.frame(width: 84, height: 112)
 				.overlay(alignment: .bottomLeading) {
 					if item.score > 0 {

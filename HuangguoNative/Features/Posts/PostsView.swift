@@ -120,7 +120,7 @@ private struct PostListRow: View {
 
 	var body: some View {
 		HStack(alignment: .top, spacing: 14) {
-			HGCoverImage(url: post.cover, cornerRadius: 10)
+			HGCoverImage(url: post.cover, cornerRadius: 10, previewWidth: 112)
 				.frame(width: 112, height: 84)
 				.clipped()
 

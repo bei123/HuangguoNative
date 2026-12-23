@@ -11,15 +11,12 @@ final class SessionStore {
 	var token: String = "" {
 		didSet {
 			guard token != oldValue else { return }
-			UserDefaults.standard.set(token, forKey: tokenKey)
+			persistToken(token)
 		}
 	}
 	var user: HgUser = HgUser() {
 		didSet {
-			if let data = try? JSONEncoder().encode(CodableUser(user)),
-			   let s = String(data: data, encoding: .utf8) {
-				UserDefaults.standard.set(s, forKey: userKey)
-			}
+			persistUser(user)
 		}
 	}
 
@@ -31,8 +28,8 @@ final class SessionStore {
 	var isLoggedIn: Bool { !token.isEmpty }
 
 	private init() {
-		token = UserDefaults.standard.string(forKey: tokenKey) ?? ""
-		if let s = UserDefaults.standard.string(forKey: userKey),
+		token = Self.migrateSecret(key: tokenKey)
+		if let s = Self.migrateSecret(key: userKey),
 		   let data = s.data(using: .utf8),
 		   let cu = try? JSONDecoder().decode(CodableUser.self, from: data) {
 			user = cu.asUser()
@@ -51,6 +48,7 @@ final class SessionStore {
 	func signOut() {
 		token = ""
 		user = HgUser()
+		clearPersistedSession()
 		Task { await EdgeClient.shared.clearSessions() }
 	}
 
@@ -58,7 +56,59 @@ final class SessionStore {
 		await APIService.shared.logoutRemote()
 		token = ""
 		user = HgUser()
+		clearPersistedSession()
 		await EdgeClient.shared.clearSessions()
+	}
+
+	private func persistToken(_ value: String) {
+		if value.isEmpty {
+			KeychainStore.remove(tokenKey)
+			UserDefaults.standard.removeObject(forKey: tokenKey)
+			return
+		}
+		if KeychainStore.set(value, for: tokenKey) {
+			UserDefaults.standard.removeObject(forKey: tokenKey)
+		} else {
+			// Keychain 写入失败时先保住会话，避免升级后立刻掉登录
+			UserDefaults.standard.set(value, forKey: tokenKey)
+		}
+	}
+
+	private func persistUser(_ value: HgUser) {
+		guard let data = try? JSONEncoder().encode(CodableUser(value)),
+			  let json = String(data: data, encoding: .utf8) else { return }
+		if token.isEmpty && value.id == 0 {
+			KeychainStore.remove(userKey)
+			UserDefaults.standard.removeObject(forKey: userKey)
+			return
+		}
+		if KeychainStore.set(json, for: userKey) {
+			UserDefaults.standard.removeObject(forKey: userKey)
+		} else {
+			UserDefaults.standard.set(json, forKey: userKey)
+		}
+	}
+
+	private func clearPersistedSession() {
+		KeychainStore.remove(tokenKey)
+		KeychainStore.remove(userKey)
+		UserDefaults.standard.removeObject(forKey: tokenKey)
+		UserDefaults.standard.removeObject(forKey: userKey)
+	}
+
+	/// 优先读 Keychain；没有则把旧版 UserDefaults 迁过去，确认后再删明文。
+	private static func migrateSecret(key: String) -> String {
+		if let current = KeychainStore.string(for: key), !current.isEmpty {
+			UserDefaults.standard.removeObject(forKey: key)
+			return current
+		}
+		guard let legacy = UserDefaults.standard.string(forKey: key), !legacy.isEmpty else {
+			return ""
+		}
+		if KeychainStore.set(legacy, for: key), KeychainStore.string(for: key) == legacy {
+			UserDefaults.standard.removeObject(forKey: key)
+		}
+		return legacy
 	}
 }
 

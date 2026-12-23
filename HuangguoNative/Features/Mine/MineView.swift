@@ -120,7 +120,7 @@ struct MineView: View {
 				Circle().fill(Color(hex: session.user.avatarColor) ?? HGTheme.surface)
 					.frame(width: 64, height: 64)
 				if !session.user.avatar.isEmpty {
-					HGCoverImage(url: session.user.avatar, cornerRadius: 32)
+					HGCoverImage(url: session.user.avatar, cornerRadius: 32, previewWidth: 64)
 						.frame(width: 64, height: 64)
 				} else {
 					Image(systemName: "person.fill")

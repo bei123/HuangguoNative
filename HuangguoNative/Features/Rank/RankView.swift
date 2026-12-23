@@ -44,7 +44,7 @@ struct RankView: View {
 										.font(.headline.weight(.bold))
 										.foregroundStyle(item.rank <= 3 ? HGTheme.accent : HGTheme.textSecondary)
 										.frame(width: 36)
-									HGCoverImage(url: item.cover, cornerRadius: 8)
+									HGCoverImage(url: item.cover, cornerRadius: 8, previewWidth: 64)
 										.frame(width: 64, height: 86)
 									VStack(alignment: .leading, spacing: 4) {
 										Text(item.title)

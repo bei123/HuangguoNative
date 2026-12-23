@@ -181,7 +181,7 @@ struct HomeView: View {
 		let w = HGLayout.topicStripWidth(horizontalSizeClass)
 		let h = w * 94.0 / 168.0
 		return VStack(alignment: .leading, spacing: 6) {
-			HGCoverImage(url: t.cover, cornerRadius: 10, contentMode: .fill)
+			HGCoverImage(url: t.cover, cornerRadius: 10, contentMode: .fill, previewWidth: w)
 				.frame(width: w, height: h)
 				.clipped()
 			Text(t.title)

@@ -146,7 +146,7 @@ private struct TopicListRow: View {
 
 	var body: some View {
 		HStack(alignment: .top, spacing: 14) {
-			HGCoverImage(url: topic.cover, cornerRadius: 12, contentMode: .fill)
+			HGCoverImage(url: topic.cover, cornerRadius: 12, contentMode: .fill, previewWidth: thumbWidth)
 				.frame(width: thumbWidth, height: thumbHeight)
 				.clipped()
 
