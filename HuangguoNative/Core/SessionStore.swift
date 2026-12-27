@@ -29,7 +29,8 @@ final class SessionStore {
 
 	private init() {
 		token = Self.migrateSecret(key: tokenKey)
-		if let s = Self.migrateSecret(key: userKey),
+		let s = Self.migrateSecret(key: userKey)
+		if !s.isEmpty,
 		   let data = s.data(using: .utf8),
 		   let cu = try? JSONDecoder().decode(CodableUser.self, from: data) {
 			user = cu.asUser()
